@@ -1,0 +1,8 @@
+# Data and output locations, relative to coconut_detection/. Kaggle / SageMaker replace them with the
+# COCONUT_* environment variables (shared/config.py).
+paths:
+  uav_raw_root: "../New folder/New folder"   # labelled source images (manual labels, manual dedup); read only
+  uav_root: ../UAV/dataset_v4                # split v4 = hardlinks to the raw files (detection/scripts/build_split.py)
+  leaf_root: ../Leaf/dataset_split_v2_1      # ĐÃ XÁC NHẬN 2026-10-26; read only
+  converted_root: data                       # preprocessing outputs (CLAHE copies, per-model formats)
+  output_root: outputs                       # outputs/runs/<time>_<experiment>_s<seed>/, outputs/tuning/<study>/

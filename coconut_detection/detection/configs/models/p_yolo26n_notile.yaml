@@ -1,0 +1,5 @@
+# Control for the tiling experiment (CLAUDE.md section 5/7: tiling vs whole-frame resize): same as p_yolo26n.yaml
+# (CLAHE, same augmentation, same budget) but no tiles - every frame is resized to imgsz.
+defaults: [detection/configs/models/p_yolo26n.yaml]
+experiment: {name: p_yolo26n_clahe_notile_v4}
+preprocess: {tiles: null}

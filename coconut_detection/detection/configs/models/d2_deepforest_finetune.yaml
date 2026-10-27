@@ -1,0 +1,18 @@
+# D2b baseline - DeepForest fine-tuned from the released checkpoint with DeepForest's own trainer, Fu et al. 2026
+# hyper-parameters (SGD lr 0.001, batch 8, max 1500 epochs); 512 px tiles (25 % overlap) on youtube_1 only,
+# inherited from the zero-shot config.
+defaults: [detection/configs/models/d2_deepforest_zero_shot.yaml]
+experiment: {name: d2_deepforest_finetune_v4}
+model: {mode: finetune}
+train:
+  max_epochs: 1500           # Fu 2026
+  patience: 50               # ours (Fu: not stated); null = all epochs
+  batch_size: 8              # Fu 2026
+  lr: 0.001                  # Fu 2026 (deepforest's optimiser: SGD)
+  precision: 16-mixed
+  augmentations: null        # null = deepforest's default augmentation
+  workers: 2
+  monitor: val_loss
+  val_iou: 0.4
+  val_accuracy_interval: 5
+  checkpoint: null

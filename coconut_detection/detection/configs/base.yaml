@@ -1,0 +1,19 @@
+# Shared protocol of every detection / counting model (docs/baseline_decision.md A): same split, same evaluator
+# on the raw-resolution GT, same counting rule, confidence threshold and NMS / fusion chosen on val only.
+defaults: [shared/configs/paths.yaml, shared/configs/wandb.yaml, cloud/configs/sync.yaml, detection/configs/data/uav_v4.yaml]
+preprocess:
+  clahe: {clip_limit: 2.0, tile_grid: 8}   # used by data.variant: clahe (OpenCV, L channel of Lab)
+  tiles: null              # set per model: {size, overlap, min_area_ratio, groups} (youtube_1 train only)
+inference:
+  score_floor: 0.001       # keep low-score raw boxes; threshold and fusion are chosen afterwards
+postprocess:
+  search: true
+  methods: [none, nms, soft_nms, wbf]      # ensemble-boxes
+  iou_grid: [0.3, 0.4, 0.5, 0.6, 0.7]
+  score_grid: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9]
+  criterion: mae           # mae | rmse | f1 (ties broken by F1)
+  default: {method: nms, iou: 0.5, score: 0.5}   # used when search: false
+eval:
+  score_thrs: [0.5]        # P/R/F1 also at 0.5 (as in Fu et al. 2026)
+  speed: {enabled: true, n_images: 20, warmup: 10, repeats: 50}   # full pipeline, batch 1, this device
+visualization: {enabled: true, n_examples: 12}

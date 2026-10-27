@@ -1,0 +1,4 @@
+# Optional: HTTP inference API (scripts/deploy.py serve)
+fastapi
+uvicorn
+python-multipart

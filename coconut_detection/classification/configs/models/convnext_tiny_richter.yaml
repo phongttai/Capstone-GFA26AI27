@@ -1,0 +1,15 @@
+# Classification baseline (ĐÃ XÁC NHẬN 2026-10-27): ConvNeXt-Tiny, the best model of Richter & Kim 2025 (Sci. Rep.
+# 15:18973; 88.80 % mean fine-tuned accuracy, rank 1), torchvision IMAGENET1K_V1, trained with their protocol.
+# Run with --seeds 0 1 2 3 4 (5 runs; runs 2-5 = run-1 convergence epoch + 50).
+defaults: [classification/configs/base.yaml]
+experiment: {name: cls_convnext_tiny_richter, task: classification, model: convnext, seed: 0}
+model: {pretrained: true}
+train:
+  batch_size: 64
+  precision: 32-true       # Richter & Kim: no mixed precision stated
+  workers: 2
+  checkpoint: null
+  phases:
+    - {name: frozen_backbone, trainable: head, optimizer: adam, lr: 0.0001, max_epochs: 200, patience: 50}
+    - {name: full_finetune, trainable: all, optimizer: rmsprop, lr: 0.00001, max_epochs: 200, patience: 50}
+  followup: {extra_epochs: 50}

@@ -1,0 +1,30 @@
+# D1 baseline - Faster R-CNN R50-FPN (torchvision COCO_V1), the recipe of Fu et al. 2026 where stated
+# (SGD lr 0.005, batch 4, max 1500 epochs); everything marked "torchvision ref" is not stated in the paper (CẦN
+# KIỂM CHỨNG against the paper) and follows the torchvision detection reference recipe.
+defaults: [detection/configs/base.yaml]
+experiment: {name: d1_frcnn_r50fpn_v4, task: detection, model: faster_rcnn, seed: 42}
+data: {variant: raw}                 # baseline: raw images, no CLAHE
+preprocess:                  # Fu et al. 2026: 512 px tiles, 25 % overlap - applied to youtube_1 only;
+  tiles:                     # thai_lan (crowns ~840 px) and chinese are not tiled (user decision 2026-10-27)
+    size: 512
+    overlap: 0.25
+    min_area_ratio: 0.5
+    groups: [Images_1, Images_4, Images_5, Images_7, Images_AAA, Images_BBB, Images_CCC, Images_EEE]
+model:
+  pretrained: true
+  min_size: 800                      # torchvision default resize
+  max_size: 1333
+  max_det: 300                       # > 100 crowns per far-view frame
+  trainable_backbone_layers: 3       # torchvision default
+  internal_nms_iou: 0.7              # loose; NMS / fusion chosen on val
+train:
+  max_epochs: 1500                   # Fu 2026
+  patience: 50                       # ours (Fu: not stated); null = run all 1500 epochs as in the paper
+  batch_size: 4                      # Fu 2026
+  optimizer: {name: sgd, lr: 0.005, momentum: 0.9, weight_decay: 0.0001}   # lr: Fu 2026; momentum / wd: torchvision ref
+  scheduler: {name: multistep, warmup_steps: 1000, milestones: [0.67, 0.89], gamma: 0.1}   # torchvision ref
+  augment: [{RandomHorizontalFlip: {p: 0.5}}]                              # torchvision ref
+  precision: 16-mixed
+  clip_grad: null
+  workers: 2
+  checkpoint: null                   # a best.ckpt -> skip training, evaluate only

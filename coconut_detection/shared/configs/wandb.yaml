@@ -1,0 +1,10 @@
+# Weights & Biases tracking for every model (core/tracking.py). Login once with `wandb login` (or WANDB_API_KEY);
+# never put the key here. Check that the W&B project is private before sharing results.
+tracking:
+  wandb:
+    enabled: true
+    project: coconut-uav
+    entity: null          # your W&B user or team; null = default entity of the logged-in account
+    mode: online          # online | offline (sync later with `wandb sync`) | disabled
+    tags: []
+    log_checkpoints: false   # true uploads best checkpoints as W&B artifacts (large)

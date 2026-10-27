@@ -1,0 +1,17 @@
+# Proposed - YOLO26-cls (yolo26n-cls.pt, ImageNet-pretrained) on the same leaf split, same 224 px input and the same
+# budget as the baselines (docs/baseline_decision.md B). Keys under train: go to YOLO.train().
+defaults: [classification/configs/base.yaml]
+experiment: {name: cls_p_yolo26n, task: classification, model: yolo26_cls, seed: 0}
+model: {weights: yolo26n-cls.pt}
+train:
+  epochs: 200              # = baseline max epochs per phase
+  imgsz: 224
+  batch: 64
+  patience: 50             # early stopping as the baselines
+  amp: true
+  cos_lr: false
+  workers: 2
+  deterministic: true
+  save_period: 10
+  checkpoint: null
+  extra: {}
