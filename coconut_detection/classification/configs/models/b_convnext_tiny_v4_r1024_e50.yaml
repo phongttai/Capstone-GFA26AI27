@@ -1,0 +1,15 @@
+defaults: [classification/configs/models/b_convnext_tiny_v4_r1024.yaml]
+experiment: {name: cls_b_convnext_tiny_v4_r1024_e50}
+train:
+  phases:
+    - name: full_finetune
+      trainable: all
+      optimizer: sgd
+      lr: 0.001
+      optimizer_kwargs: {momentum: 0.937, weight_decay: 0.0005, nesterov: true}
+      scheduler: {name: linear, warmup_epochs: 3, min_lr_ratio: 0.01}
+      max_epochs: 50
+      patience: null
+      select: last
+      test_probs_epochs: true
+      save_epoch_weights: true

@@ -1,0 +1,6 @@
+defaults: [detection/configs/models/p_yolo26n_sahi.yaml]
+experiment: {name: p_yolo26n_sahi_v4_optuna}
+train:
+  stages:
+    - {name: frozen, freeze: 11}
+    - {name: full, freeze: null, lr0_scale: 0.1, warmup_bias_lr: 0.0, lr0: 0.001, box: 7.5, cls: 0.5, mosaic: 0.3, scale: 0.25}

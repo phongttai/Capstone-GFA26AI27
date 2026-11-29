@@ -1,7 +1,3 @@
-"""LightningModule base for the detectors trained with Lightning (Faster R-CNN). Subclasses give the loss and the predictions;
-validation mAP comes from torchmetrics MeanAveragePrecision (pycocotools backend) on the val split, used for
-checkpoint selection and early stopping ("val/map50"). Final scoring is evaluation/metrics.py (maxDets 300,
-counting), not this in-training proxy (torchmetrics default maxDets 100)."""
 from __future__ import annotations
 
 import pytorch_lightning as pl
@@ -21,7 +17,6 @@ class DetectionModule(pl.LightningModule):
         raise NotImplementedError
 
     def predict_batch(self, images) -> list[dict]:
-        """[{"boxes": xyxy in input pixels, "scores"}]"""
         raise NotImplementedError
 
     def training_step(self, batch, _):
@@ -35,9 +30,17 @@ class DetectionModule(pl.LightningModule):
     def validation_step(self, batch, _):
         images, targets = batch
         preds = self.predict_batch(images)
-        zeros = lambda n: torch.zeros(n, dtype=torch.int64, device=self.device)  # one class
-        self.val_map.update([{"boxes": p["boxes"], "scores": p["scores"], "labels": zeros(len(p["boxes"]))} for p in preds],
-                            [{"boxes": t["boxes"].to(self.device), "labels": zeros(len(t["boxes"]))} for t in targets])
+        zeros = lambda n: torch.zeros(n, dtype=torch.int64, device=self.device)
+        self.val_map.update(
+            [
+                {"boxes": p["boxes"], "scores": p["scores"], "labels": zeros(len(p["boxes"]))}
+                for p in preds
+            ],
+            [
+                {"boxes": t["boxes"].to(self.device), "labels": zeros(len(t["boxes"]))}
+                for t in targets
+            ],
+        )
 
     def on_validation_epoch_end(self):
         r = self.val_map.compute()
@@ -49,5 +52,7 @@ class DetectionModule(pl.LightningModule):
 
     def configure_optimizers(self):
         opt = make_optimizer(self.param_groups(), self.t["optimizer"])
-        sched = make_scheduler(opt, self.t.get("scheduler"), int(self.trainer.estimated_stepping_batches))
+        sched = make_scheduler(
+            opt, self.t.get("scheduler"), int(self.trainer.estimated_stepping_batches)
+        )
         return {"optimizer": opt, "lr_scheduler": sched} if sched else opt

@@ -1,0 +1,7 @@
+defaults: [detection/configs/models/p_yolo26n_sahi_m30_final.yaml]
+experiment: {name: p_yolo26n_sahi_m30_v5_recipe}
+train:
+  stages:
+    - {name: frozen, freeze: 11, optimizer: AdamW, lr0: 0.002}
+    - {name: full, freeze: null, optimizer: AdamW, lr0: 0.001, warmup_bias_lr: 0.0, box: 7.5, cls: 0.5,
+       mosaic: 0.3, scale: 0.25}

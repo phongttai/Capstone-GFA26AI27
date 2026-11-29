@@ -1,18 +1,17 @@
-# D2a baseline - DeepForest released checkpoint, no training (reported separately from D2b).
 defaults: [detection/configs/base.yaml]
 experiment: {name: d2_deepforest_zeroshot_v4, task: detection, model: deepforest, seed: 42}
 data: {variant: raw}
-preprocess:                  # Fu et al. 2026: 512 px tiles, 25 % overlap - applied to youtube_1 only;
-  tiles:                     # thai_lan (crowns ~840 px) and chinese are not tiled (user decision 2026-10-27)
+preprocess:
+  tiles:
     size: 512
     overlap: 0.25
     min_area_ratio: 0.5
     groups: [Images_1, Images_4, Images_5, Images_7, Images_AAA, Images_BBB, Images_CCC, Images_EEE]
 model:
   mode: zero_shot
-  checkpoint: weecology/deepforest-tree   # NEON RGB, ~10 cm GSD (deepforest 2.1.0 default)
+  checkpoint: weecology/deepforest-tree
   revision: main
   internal_nms_iou: 0.7
-  patch_size: null           # null: tiling comes from preprocess.tiles (same as Faster R-CNN); DeepForest's own
-  patch_overlap: 0.05        #   predict_tile would be patch_size: 400 (not used, to keep one tiling rule)
+  patch_size: null
+  patch_overlap: 0.05
 train: {checkpoint: null}

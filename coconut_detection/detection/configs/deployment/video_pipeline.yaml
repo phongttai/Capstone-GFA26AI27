@@ -1,0 +1,48 @@
+video_dir: ..
+out_dir: outputs/deploy/video
+device: cpu
+backend: openvino_int8
+
+detector:
+  run: outputs/kaggle/p_yolo26n_sahi_m30_v5_recipe/s44/outputs/runs/20261103-011101_p_yolo26n_sahi_m30_v5_recipe_s44
+  metrics: null
+
+classifier:
+  run: outputs/sagemaker/coconut-cls-p-yolo26n-20261028-095847/model/runs/20261028-031902_cls_p_yolo26n_optuna_s0
+  imgsz: 224
+  backend: openvino_int8
+  int8_calib_data: data/leaf_v2_2/sq224
+  pad: 0.05
+  min_side: 32
+  max_crops_per_track: 3
+  display:
+    healthy: "Bình thường"
+    diseased: "Có dấu hiệu"
+
+modes:
+  far:  {label: "Bay cao - chi detect",                profile: far,  classify: false, detect_width: 1920}
+  near: {label: "Bay gan - detect + crop + classify",  profile: near, classify: true,  detect_width: 1920, scale_window: true}
+
+tracker:
+  track_low_thresh: 0.1
+  track_buffer: 30
+  match_thresh: 0.8
+  fuse_score: true
+  gmc_method: sparseOptFlow
+  gmc_downscale: 8
+  proximity_thresh: 0.5
+  appearance_thresh: 0.8
+  with_reid: false
+  min_track_frames: 2
+
+keyframes:
+  max_shift: 0.5
+  min_interval: 1
+  max_interval: 24
+
+realtime: true
+openvino_threads: {detector: 4, classifier: 2}
+realtime_threads: {decode: 2, opencv: 2}
+every_n: 1
+save_max_side: 1920
+save_video: true

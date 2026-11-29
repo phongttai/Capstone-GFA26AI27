@@ -1,4 +1,5 @@
-defaults: [shared/configs/paths.yaml, shared/configs/wandb.yaml, cloud/configs/sync.yaml, classification/configs/data/leaf_v2_1.yaml]
+defaults: [shared/configs/paths.yaml, shared/configs/wandb.yaml, cloud/configs/sync.yaml, classification/configs/data/leaf_v2_2.yaml]
 preprocess:
-  resize_long_side: 512   # leaf photos are up to 108 MP: resized once (data/leaf_v2_1/resized_512, already built);
-                          # the model input is then 224 x 224 (two-step resize: state it in the thesis)
+  resize_long_side: 512
+eval:
+  threshold_class: healthy

@@ -1,0 +1,3 @@
+defaults: [classification/configs/models/b_convnext_tiny_v4_r1024.yaml]
+experiment: {name: cls_b_efficientnetv2s_v4_r1024}
+model: {arch: efficientnet_v2_s, pretrained: true}

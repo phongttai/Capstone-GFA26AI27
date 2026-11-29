@@ -1,0 +1,2 @@
+defaults: [classification/configs/models/p_yolo26n_cls_v4_r512_cv3.yaml]
+experiment: {name: cls_p_yolo26n_v4_r512_cv3b_f0}

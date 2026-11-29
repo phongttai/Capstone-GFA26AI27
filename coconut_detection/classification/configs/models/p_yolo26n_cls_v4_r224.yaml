@@ -1,0 +1,5 @@
+defaults: [classification/configs/models/p_yolo26n_cls.yaml]
+experiment: {name: cls_p_yolo26n_v4_r224_f1}
+data: {name: leaf_v4}
+preprocess: {resize_long_side: null, square_size: 224}
+train: {imgsz: 224, epochs: 25, patience: 5, checkpoint_metric: macro_f1}

@@ -1,8 +1,3 @@
-"""Speed of the full counting pipeline per frame on the current device (CLAUDE.md section 6: device, input size,
-batch 1, warm-up, repetitions, peak GPU memory). Frames are spread over the test list (near and far), and far frames
-of tiled groups include the tiles. Stage times (preprocess / inference / postprocess) are measured on the untiled
-frames; the total includes fusion + counting. No "real-time" claim: compare the FPS with a threshold agreed
-beforehand, on the target hardware."""
 from __future__ import annotations
 
 import time
@@ -10,19 +5,28 @@ import time
 import numpy as np
 import torch
 
-from detection.inference.fusion import count
+from detection.inference.fusion import fuse_predictions
 from detection.inference.predict import predict_frame, read_rgb, tiles_for
 from detection.inference.predictor import Predictor
 from shared.run import environment
 
 
 def _stats(v: list[float]) -> dict:
-    return {"mean_ms": float(np.mean(v) * 1e3), "median_ms": float(np.median(v) * 1e3), "p90_ms": float(np.percentile(v, 90) * 1e3)}
+    return {
+        "mean_ms": float(np.mean(v) * 1e3),
+        "median_ms": float(np.median(v) * 1e3),
+        "p90_ms": float(np.percentile(v, 90) * 1e3),
+    }
 
 
-def benchmark(pred: Predictor, frames: list[tuple], postprocess: dict, tiles: dict | None = None,
-              warmup: int = 10, repeats: int = 50) -> dict:
-    """frames: [(image path, group)]."""
+def benchmark(
+    pred: Predictor,
+    frames: list[tuple],
+    postprocess: dict,
+    tiles: dict | None = None,
+    warmup: int = 10,
+    repeats: int = 50,
+) -> dict:
     imgs = [(read_rgb(p), tiles_for(g, tiles)) for p, g in frames]
     if not imgs:
         raise ValueError("no images to benchmark")
@@ -36,18 +40,53 @@ def benchmark(pred: Predictor, frames: list[tuple], postprocess: dict, tiles: di
         img, t = imgs[i % len(imgs)]
         t0 = time.perf_counter()
         if t is None:
-            x = pred.preprocess(img); pred.sync(); t1 = time.perf_counter()
-            raw = pred.forward(x); pred.sync(); t2 = time.perf_counter()
-            b, s = pred.postprocess(raw, x); t3 = time.perf_counter()
-            for k, v in zip(("preprocess", "inference", "postprocess"), (t1 - t0, t2 - t1, t3 - t2)):
+            x = pred.preprocess(img)
+            pred.sync()
+            t1 = time.perf_counter()
+            raw = pred.forward(x)
+            pred.sync()
+            t2 = time.perf_counter()
+            b, s = pred.postprocess(raw, x)
+            t3 = time.perf_counter()
+            for k, v in zip(
+                ("preprocess", "inference", "postprocess"), (t1 - t0, t2 - t1, t3 - t2)
+            ):
                 st[k].append(v)
         else:
-            b, s = predict_frame(pred, img, t); pred.sync()
-        count(b, s, img.shape[1], img.shape[0], postprocess["score_thr"], postprocess["method"], postprocess["iou"])
+            b, s, k, w = predict_frame(pred, img, t, with_src=True)
+            pred.sync()
+        if t is None:
+            k, w = np.full(len(s), -1), []
+        r = {
+            "width": img.shape[1],
+            "height": img.shape[0],
+            "boxes": b,
+            "scores": s,
+            "src": k,
+            "windows": w,
+        }
+        f = fuse_predictions({"images": [r]}, postprocess["method"], postprocess["iou"])["images"][
+            0
+        ]
+        int(
+            (np.asarray(f["scores"]) >= postprocess["score_thr"]).sum()
+        )
         st["total_tiled" if t else "total_untiled"].append(time.perf_counter() - t0)
     env, total = environment(), st["total_untiled"] + st["total_tiled"]
-    return {"model": pred.name, "device": env.get("gpu", "cpu"), "env": env, "batch_size": 1, "warmup": warmup,
-            "repeats": repeats, "image_sizes": sorted({tuple(i.shape[:2]) for i, _ in imgs}), "clahe": pred.clahe,
-            "tiles": tiles, "postprocess": postprocess, "latency": {k: _stats(v) for k, v in st.items() if v},
-            "peak_gpu_mem_mb": torch.cuda.max_memory_allocated() / 2 ** 20 if torch.cuda.is_available() else None,
-            "fps": 1.0 / float(np.mean(total))}
+    return {
+        "model": pred.name,
+        "device": env.get("gpu", "cpu"),
+        "env": env,
+        "batch_size": 1,
+        "warmup": warmup,
+        "repeats": repeats,
+        "image_sizes": sorted({tuple(i.shape[:2]) for i, _ in imgs}),
+        "clahe": pred.clahe,
+        "tiles": tiles,
+        "postprocess": postprocess,
+        "latency": {k: _stats(v) for k, v in st.items() if v},
+        "peak_gpu_mem_mb": torch.cuda.max_memory_allocated() / 2**20
+        if torch.cuda.is_available()
+        else None,
+        "fps": 1.0 / float(np.mean(total)),
+    }

@@ -1,0 +1,8 @@
+defaults: [classification/configs/models/p_yolo26n_cls_optuna.yaml]
+experiment: {name: cls_p_yolo26n_t9}
+train:
+  stages:
+    - {name: frozen, freeze: 10}
+    - {name: full, freeze: null, lr0_scale: 0.1, warmup_bias_lr: 0.0, lr0: 0.0036969187340874, lrf: 0.0102000470322881,
+       weight_decay: 0.0003566495151063, dropout: 0.0376534263393642, hsv_h: 0.0404955285227831,
+       fliplr: 0.1392176160792549}

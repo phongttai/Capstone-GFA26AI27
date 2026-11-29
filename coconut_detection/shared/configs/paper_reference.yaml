@@ -1,0 +1,10 @@
+detection:
+  d1_frcnn_r50fpn_v4:
+    sparse: {mAP50: 98.4, mAP50_95: 0.669, P: 0.942, R: 0.956, F1: 0.949, count_dev: 48}
+    dense: {mAP50: 84.8, mAP50_95: 0.526, P: 0.878, R: 0.760, F1: 0.815, count_dev: 156}
+  d2_deepforest_finetune_v4:
+    sparse: {mAP50: 84.8, mAP50_95: 0.622, P: 0.908, R: 0.927, F1: 0.917, count_dev: 131}
+    dense: {mAP50: 57.0, mAP50_95: 0.375, P: 0.795, R: 0.642, F1: 0.710, count_dev: 290}
+classification:
+  cls_convnext_tiny_richter: {accuracy: 0.8880, rank: 1}
+  cls_efficientnetv2s_richter: {accuracy: 0.8874, rank: 3}

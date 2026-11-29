@@ -1,0 +1,9 @@
+defaults: [detection/configs/models/p_yolo26n_sahi_m30_final.yaml]
+experiment: {name: p_yolo26n_sahi_m30_t2_v4}
+preprocess:
+  repeat: {times: 3}
+train:
+  stages:
+    - {name: frozen, freeze: 11}
+    - {name: full, freeze: null, lr0_scale: 0.1, warmup_bias_lr: 0.0, lr0: 0.00035747129226, box: 9.75357153204958,
+       cls: 1.178392730173686, mosaic: 0.1795975452591109, scale: 0.1312037280884873}

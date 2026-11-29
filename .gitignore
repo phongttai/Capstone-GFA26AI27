@@ -1,0 +1,19 @@
+# data and generated results never go to GitHub (data is uploaded to Kaggle as private datasets)
+New folder/
+UAV/
+Leaf/
+outputs/
+*.zip
+
+# private / local-only (never pushed)
+.env
+.kaggle*/
+*.mp4
+*.pptx
+*.docx
+*.pdf
+docs/
+__pycache__/
+.ruff_cache/
+node_modules/
+coconut_detection/tools/report_docx/det_runs.json

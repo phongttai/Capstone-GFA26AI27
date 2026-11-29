@@ -1,0 +1,23 @@
+run: outputs/kaggle/p_yolo26n_sahi_m30_v5_recipe/s44/outputs/runs/20261103-011101_p_yolo26n_sahi_m30_v5_recipe_s44
+gt: data/uav_v4/_eval_gt_20261028_original
+image_root: D:/KLTN/UAV/dataset_v4
+out: outputs/realtime_sweep
+budget_s: 1.0
+views: {near: [thai_lan], far: [Images_1, Images_4, Images_5, Images_7, Images_AAA, Images_BBB, Images_CCC, Images_EEE, chinese]}
+int8:
+  calib_images: 300
+  seed: 0
+int8v2:
+  per_view: 300
+  seed: 0
+classifier:
+  run: outputs/sagemaker/coconut-cls-p-yolo26n-20261028-095847/model/runs/20261028-031902_cls_p_yolo26n_optuna_s0
+  data: data/leaf_v2_2/sq224
+  imgsz: 224
+  threshold_class: healthy
+  backends: [pytorch, openvino_int8]
+variants:
+  - {name: pt_cpu,      weights: pt,            device: cpu}
+  - {name: ov_cpu_int8, weights: openvino_int8, device: "intel:cpu", threads: 4}
+  - {name: ov_cpu_int8v2,   weights: openvino_int8v2, device: "intel:cpu", threads: 4}
+  - {name: ov_cpu_int8_fhd, weights: openvino_int8, device: "intel:cpu", threads: 4, scale_groups: {thai_lan: 0.5}}

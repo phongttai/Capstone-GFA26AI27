@@ -1,6 +1,3 @@
-"""Figures of a finished detection run -> <run>/figures/ (+ W&B): predicted vs GT count per image (near / far
-coloured), count-error histogram, the val search of confidence x fusion, and the frames with the largest count
-error drawn with TP (green) / FP (red) / missed GT (yellow). Training curves are in W&B (and Ultralytics' results.png)."""
 from __future__ import annotations
 
 import json
@@ -31,7 +28,6 @@ def _save(fig, out: Path) -> Path:
 
 
 def draw(rgb: np.ndarray, boxes, scores, gt=None, title: str = "", iou_thr: float = 0.5, max_side: int = 1600) -> Image.Image:
-    """gt=None (deployment): boxes in one colour and the count only."""
     img = Image.fromarray(rgb).convert("RGB")
     d, w = ImageDraw.Draw(img), max(2, round(max(img.size) / 600))
     b = np.asarray(boxes, np.float64).reshape(-1, 4)
@@ -63,9 +59,44 @@ def draw(rgb: np.ndarray, boxes, scores, gt=None, title: str = "", iou_thr: floa
     return img
 
 
-def detection_figures(run_dir: Path, cfg: dict, eval_gt: dict, n_examples: int = 12, wandb_run=None) -> list[Path]:
-    m = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
-    pp, fig_dir, out = m["postprocess"]["best"], run_dir / "figures", []
+def confusion_figure(m: dict, lf: str, out: Path) -> Path:
+    det = m["splits"][lf]["detection"]
+    fig, axes = plt.subplots(1, len(det), figsize=(3.6 * len(det), 3.4), squeeze=False)
+    for ax, (g, r) in zip(axes[0], det.items()):
+        a = r["at_selected"]
+        cm = np.array([[a["tp"], a["fn"]], [a["fp"], 0]])
+        ax.imshow(cm, cmap="Blues")
+        for (i, j), v in np.ndenumerate(cm):
+            ax.text(j, i, "-" if (i, j) == (1, 1) else f"{v}", ha="center", va="center",
+                    color="white" if v > cm.max() / 2 else "black")
+        ax.set_xticks([0, 1], ["coconut", "background"]); ax.set_yticks([0, 1], ["coconut", "background"])
+        ax.set_xlabel("predicted"); ax.set_ylabel("ground truth")
+        ax.set_title(f"{g}: P {a['precision']:.3f} R {a['recall']:.3f} F1 {a['f1']:.3f}", fontsize=9)
+    fig.suptitle(f"{m['model']} {Path(lf).stem} @ conf {det['all']['at_selected']['score_thr']:g}, IoU 0.5", fontsize=10)
+    return _save(fig, out)
+
+
+def threshold_curves(coco: dict, fused: dict, title: str, out: Path, selected: float) -> Path:
+    from detection.evaluation.metrics import counting, prf_at
+    thrs = np.round(np.arange(0.05, 0.96, 0.025), 3)
+    prf = [prf_at(coco, fused, t) for t in thrs]
+    fig, ax = plt.subplots(figsize=(7, 4))
+    for k in ("precision", "recall", "f1"):
+        ax.plot(thrs, [np.nan if k == "precision" and r["tp"] + r["fp"] == 0 else r[k] for r in prf], label=k)
+    ax.set_xlabel("confidence threshold"); ax.set_ylabel("P / R / F1 (IoU 0.5)"); ax.set_ylim(0, 1)
+    ax2 = ax.twinx()
+    ax2.plot(thrs, [counting(coco, fused, t)["mae"] for t in thrs], "k--", label="count MAE")
+    ax2.set_ylabel("count MAE")
+    ax.axvline(selected, color="grey", lw=1)
+    h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, fontsize=8, loc="lower left"); ax.set_title(title, fontsize=9)
+    return _save(fig, out)
+
+
+def detection_figures(run_dir: Path, cfg: dict, eval_gt: dict, n_examples: int = 12, wandb_run=None,
+                      m: dict | None = None, fig_dir: Path | None = None) -> list[Path]:
+    m = m or json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    pp, fig_dir, out = m["postprocess"]["best"], fig_dir or run_dir / "figures", []
     grid, crit = m["postprocess"]["grid"], "mae" if m["postprocess"]["criterion"] == "f1" else m["postprocess"]["criterion"]
     if grid:
         fig, ax = plt.subplots(figsize=(7, 4))
@@ -86,6 +117,9 @@ def detection_figures(run_dir: Path, cfg: dict, eval_gt: dict, n_examples: int =
         pred = np.array([sum(s >= pp["score_thr"] for s in r["scores"]) for r in recs])
         gt = np.array([len(gtb[r["file_name"]]) for r in recs])
         stem = Path(lf).stem
+        out.append(confusion_figure(m, lf, fig_dir / f"{stem}_confusion.png"))
+        out.append(threshold_curves(coco, fused, f"{m['model']} {stem}: {pp['method']} IoU {pp['iou']:g}",
+                                    fig_dir / f"{stem}_threshold_curves.png", pp["score_thr"]))
         fig, ax = plt.subplots(figsize=(5, 5))
         groups = [group[r["file_name"]] for r in recs]
         for gname in sorted(set(groups)):

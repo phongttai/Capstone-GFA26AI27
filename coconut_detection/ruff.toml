@@ -1,0 +1,6 @@
+line-length = 100
+extend-exclude = [
+    "_legacy_v1", "outputs", "data", "weights",
+    "cloud/kaggle/entry_kernel.py",
+    "cloud/aws/entry_sagemaker.py",
+]

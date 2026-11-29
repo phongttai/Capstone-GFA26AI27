@@ -1,0 +1,3 @@
+defaults: [classification/configs/models/convnext_tiny_richter.yaml]
+experiment: {name: cls_efficientnetv2s_richter}
+model: {arch: efficientnet_v2_s, pretrained: true}

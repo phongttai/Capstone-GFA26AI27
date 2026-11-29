@@ -1,14 +1,3 @@
-"""Inference -> raw predictions in one format for every detector (nothing merged, fusion comes later):
-
-predictions.json = {"model", "list_file", "score_floor", "tiles", "images": [
-    {"file_name": path in the raw split, "width", "height", "boxes": [[x1, y1, x2, y2], ...] in raw pixels,
-     "scores": [...], "seconds": wall time of the frame, "tiled": bool}]}
-
-Frames of the groups tiled in training (preprocess.tiles.groups, youtube_1) are predicted as the whole frame plus
-the tiles (tile windows from SAHI get_slice_bboxes, same size / overlap as training), boxes shifted back to frame
-pixels and concatenated; the duplicates in the overlaps are merged by the fusion step chosen on val
-(inference/fusion.py), so every crown is counted once. Other frames (thai_lan) are predicted whole.
-"""
 from __future__ import annotations
 
 import json
@@ -30,40 +19,87 @@ def read_rgb(path: Path) -> np.ndarray:
 
 def tile_windows(h: int, w: int, t: dict) -> list[list[int]]:
     from sahi.slicing import get_slice_bboxes
-    return get_slice_bboxes(image_height=h, image_width=w, slice_height=t["size"], slice_width=t["size"],
-                            overlap_height_ratio=t["overlap"], overlap_width_ratio=t["overlap"],
-                            auto_slice_resolution=False)
+
+    cut = t.get("cut", t["size"])
+    return get_slice_bboxes(
+        image_height=h,
+        image_width=w,
+        slice_height=cut,
+        slice_width=cut,
+        overlap_height_ratio=t["overlap"],
+        overlap_width_ratio=t["overlap"],
+        auto_slice_resolution=False,
+    )
 
 
-def predict_frame(p: Predictor, rgb: np.ndarray, tiles: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """Whole frame, plus the tiles when `tiles` is given; raw boxes in frame pixels."""
-    bs, ss = [], []
-    b, s = p(rgb)
-    bs.append(np.asarray(b, np.float64).reshape(-1, 4)); ss.append(np.asarray(s, np.float64))
-    if tiles:
-        for x0, y0, x1, y1 in tile_windows(*rgb.shape[:2], tiles):
+def predict_frame(p: Predictor, rgb: np.ndarray, tiles: dict | None = None, with_src: bool = False):
+    if not tiles:
+        b, s = p(rgb)
+        b, s = np.asarray(b, np.float64).reshape(-1, 4), np.asarray(s, np.float64)
+        return (b, s, np.full(len(s), -1), []) if with_src else (b, s)
+    rgb, clahe = p.enhance(rgb), p.clahe
+    p.clahe = None
+    windows = tile_windows(*rgb.shape[:2], tiles)
+    try:
+        bs, ss, src = [], [], []
+        b, s = p(rgb)
+        bs.append(np.asarray(b, np.float64).reshape(-1, 4))
+        ss.append(np.asarray(s, np.float64))
+        src.append(np.full(len(ss[-1]), -1))
+        for k, (x0, y0, x1, y1) in enumerate(windows):
             b, s = p(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
-            bs.append(np.asarray(b, np.float64).reshape(-1, 4) + [x0, y0, x0, y0]); ss.append(np.asarray(s, np.float64))
-    return np.concatenate(bs), np.concatenate(ss)
+            bs.append(np.asarray(b, np.float64).reshape(-1, 4) + [x0, y0, x0, y0])
+            ss.append(np.asarray(s, np.float64))
+            src.append(np.full(len(ss[-1]), k))
+    finally:
+        p.clahe = clahe
+    b, s = np.concatenate(bs), np.concatenate(ss)
+    return (b, s, np.concatenate(src), [list(map(int, w)) for w in windows]) if with_src else (b, s)
 
 
-def tiles_for(group: str, tiles: dict | None) -> dict | None:
-    return tiles if tiles and group in set(tiles.get("groups", [])) else None
+def tile_specs(tiles: dict | list | None) -> list[dict]:
+    return [] if not tiles else [tiles] if isinstance(tiles, dict) else list(tiles)
 
 
-def predict_split(p: Predictor, images: list[LabelledImage], root: Path, score_floor: float = 0.001,
-                  tiles: dict | None = None, log: Callable[[str], None] | None = None) -> dict:
-    out = {"model": p.name, "score_floor": score_floor, "clahe": p.clahe, "tiles": tiles, "images": []}
+def tiles_for(group: str, tiles: dict | list | None) -> dict | None:
+    return next((t for t in tile_specs(tiles) if group in set(t.get("groups", []))), None)
+
+
+def predict_split(
+    p: Predictor,
+    images: list[LabelledImage],
+    root: Path,
+    score_floor: float = 0.001,
+    tiles: dict | list | None = None,
+    log: Callable[[str], None] | None = None,
+) -> dict:
+    out = {
+        "model": p.name,
+        "score_floor": score_floor,
+        "clahe": p.clahe,
+        "tiles": tiles,
+        "images": [],
+    }
     for k, im in enumerate(images):
         rgb = read_rgb(Path(root) / im.rel_path)
         t = tiles_for(im.group, tiles)
         t0 = time.perf_counter()
-        boxes, scores = predict_frame(p, rgb, t)
+        boxes, scores, src, windows = predict_frame(p, rgb, t, with_src=True)
         p.sync()
         keep = scores >= score_floor
-        out["images"].append({"file_name": im.rel_path, "width": im.width, "height": im.height, "tiled": t is not None,
-                              "boxes": np.round(boxes[keep], 2).tolist(), "scores": np.round(scores[keep], 5).tolist(),
-                              "seconds": round(time.perf_counter() - t0, 4)})
+        out["images"].append(
+            {
+                "file_name": im.rel_path,
+                "width": im.width,
+                "height": im.height,
+                "tiled": t is not None,
+                "boxes": np.round(boxes[keep], 2).tolist(),
+                "scores": np.round(scores[keep], 5).tolist(),
+                "src": src[keep].tolist(),
+                "windows": windows,
+                "seconds": round(time.perf_counter() - t0, 4),
+            }
+        )
         if log and (k + 1) % 50 == 0:
             log(f"predicted {k + 1}/{len(images)}")
     return out

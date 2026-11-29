@@ -1,0 +1,3 @@
+defaults: [classification/configs/models/p_yolo26n_cls_v4_r512_cv3b.yaml]
+experiment: {name: cls_p_yolo26n_v4_r512_cv3b_noes_f0}
+train: {epochs: 50, patience: 0, checkpoint_select: last, save_period: 1}

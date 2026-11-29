@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phát hiện và đếm cây dừa từ ảnh UAV</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%2314b8a6'/%3E%3Cpath d='M12 20V11M12 11C9 11 6 9 5 6c3 0 6 1 7 5Zm0 0c3 0 6-2 7-5-3 0-6 1-7 5Zm0 0c-1-3-3-5-6-5 2 1 4 3 6 5Zm0 0c1-3 3-5 6-5-2 1-4 3-6 5Z' stroke='%23fff' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="bg-glow" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs>
+      <rect width="48" height="48" rx="14" fill="url(#lg)"/>
+      <path d="M24 40V23M24 23C18 23 12 19 10 12c6 0 12 3 14 11Zm0 0c6 0 12-4 14-11-6 0-12 3-14 11Zm0 0c-2-6-6-10-12-10 4 2 8 5 12 10Zm0 0c2-6 6-10 12-10-4 2-8 5-12 10Z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="21" cy="26" r="2.2" fill="#fbbf24"/><circle cx="27" cy="26" r="2.2" fill="#f59e0b"/>
+    </svg>
+    <div>
+      <h1>Phát hiện &amp; đếm cây dừa từ ảnh UAV</h1>
+      <p class="sub">Khóa luận · YOLO26 · demo chạy cục bộ</p>
+    </div>
+  </div>
+  <div class="pill" id="status-pill" title="Backend bộ phát hiện · thiết bị">
+    <span class="dot"></span><span id="status-text">Đang kết nối...</span>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="image" role="tab">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>Ảnh UAV</button>
+  <button class="tab" data-tab="video" role="tab">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-2.5v9L17 14"/></svg>Video</button>
+  <button class="tab" data-tab="leaf" role="tab">
+    <svg viewBox="0 0 24 24"><path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19 14 10"/></svg>Ảnh lá</button>
+</nav>
+
+<main>
+  <section class="panel active" id="tab-image">
+    <div class="grid two">
+      <div class="card">
+        <h2>Tải ảnh UAV</h2>
+        <label class="drop" id="img-drop">
+          <input type="file" id="img-file" accept="image/*" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <strong>Kéo thả ảnh vào đây</strong>
+          <span>hoặc bấm để chọn tệp (JPG, PNG)</span>
+          <em id="img-name"></em>
+        </label>
+
+        <div class="field">
+          <span class="lbl">Chế độ bay</span>
+          <div class="seg" id="img-profile">
+            <button type="button" data-v="far" class="on">Bay cao</button>
+            <button type="button" data-v="near">Bay gần</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="img-classify"><span>Phân loại tán (thử nghiệm)</span></label>
+        <p class="hint warn" id="img-classify-hint" hidden>Bộ phân loại học trên ảnh lá chụp cận; nhãn trên crop tán UAV chưa được kiểm chứng.</p>
+        <button class="btn primary" id="img-run" disabled><span class="spin"></span><span class="t">Đếm cây</span></button>
+      </div>
+
+      <div class="card result" id="img-result">
+        <div class="empty" id="img-empty">
+          <svg viewBox="0 0 48 48"><path d="M24 42V24M24 24C17 24 10 20 8 12c7 0 14 3 16 12Zm0 0c7 0 14-4 16-12-7 0-14 3-16 12Z"/></svg>
+          <p>Kết quả sẽ hiện ở đây</p>
+        </div>
+        <div id="img-out" hidden>
+          <div class="stats">
+            <div class="stat big"><span class="k">Số cây dừa</span><span class="v" id="img-count">0</span></div>
+            <div class="stat"><span class="k">Suy luận</span><span class="v sm" id="img-ms">-</span></div>
+            <div class="stat"><span class="k">Kích thước ảnh</span><span class="v sm" id="img-size">-</span></div>
+          </div>
+          <div class="canvas-wrap"><canvas id="img-canvas"></canvas></div>
+          <div class="field slider">
+            <span class="lbl">Ngưỡng điểm hiển thị <b id="img-thr-val">0.30</b></span>
+            <input type="range" id="img-thr" min="0" max="1" step="0.01" value="0">
+            <p class="hint" id="img-official"></p>
+          </div>
+          <p class="hint warn" id="img-crown-note" hidden></p>
+          <details class="boxes"><summary>Danh sách khung (<span id="img-nboxes">0</span>)</summary>
+            <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Điểm</th><th>Rộng × cao (px)</th><th>Nhãn tán</th></tr></thead><tbody id="img-tbody"></tbody></table></div>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="tab-video">
+    <div class="grid two video-grid">
+      <div class="card">
+        <h2>Video</h2>
+        <div class="field">
+          <span class="lbl">Chọn video</span>
+          <div class="row">
+            <select id="vid-select"></select>
+            <button class="btn ghost icon" id="vid-refresh" title="Làm mới danh sách"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/></svg></button>
+          </div>
+          <p class="hint" id="vid-dir"></p>
+        </div>
+        <label class="drop small" id="vid-drop">
+          <input type="file" id="vid-file" accept="video/mp4,.mp4" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>Tải lên video .mp4</span>
+        </label>
+        <div class="field">
+          <span class="lbl">Chế độ</span>
+          <div class="seg" id="vid-mode"></div>
+        </div>
+        <div class="field row">
+          <label class="num"><span class="lbl">Xử lý 1 / n khung</span><input type="number" id="vid-every" min="1" max="100" value="1"></label>
+          <label class="check"><input type="checkbox" id="vid-realtime"><span>Chạy theo tốc độ video</span></label>
+        </div>
+        <p class="hint" id="vid-every-hint">n chỉ có tác dụng khi tắt "chạy theo tốc độ video".</p>
+        <div class="btns">
+          <button class="btn primary" id="vid-start"><span class="spin"></span><span class="t">Bắt đầu</span></button>
+          <button class="btn" id="vid-pause" disabled>Tạm dừng</button>
+          <button class="btn" id="vid-resume" disabled>Tiếp tục</button>
+          <button class="btn danger" id="vid-stop" disabled>Dừng</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="live">
+          <img id="vid-stream" alt="" hidden>
+          <div class="empty" id="vid-empty">
+            <svg viewBox="0 0 48 48"><rect x="6" y="10" width="28" height="28" rx="6"/><path d="m34 21 9-5v16l-9-5"/></svg>
+            <p id="vid-msg">Chọn video và bấm Bắt đầu</p>
+          </div>
+          <span class="badge live-badge" id="vid-state" hidden>Đang chạy</span>
+        </div>
+        <div class="progress"><div class="bar" id="vid-bar"></div></div>
+        <div class="stats four">
+          <div class="stat"><span class="k">Khung</span><span class="v sm" id="vs-frame">- / -</span></div>
+          <div class="stat"><span class="k">Cây (theo track)</span><span class="v sm" id="vs-trees">0</span></div>
+          <div class="stat"><span class="k">FPS</span><span class="v sm" id="vs-fps">-</span></div>
+          <div class="stat"><span class="k">Lần phát hiện</span><span class="v sm" id="vs-kf">0</span></div>
+        </div>
+        <div class="chips" id="vs-labels"></div>
+        <div class="summary" id="vid-summary" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="tab-leaf">
+    <div class="grid two">
+      <div class="card">
+        <h2>Tải ảnh lá</h2>
+        <label class="drop" id="leaf-drop">
+          <input type="file" id="leaf-file" accept="image/*" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <strong>Kéo thả ảnh lá vào đây</strong>
+          <span>hoặc bấm để chọn tệp</span>
+          <em id="leaf-name"></em>
+        </label>
+        <div class="preview" id="leaf-preview" hidden><img id="leaf-img" alt="Ảnh lá"></div>
+        <button class="btn primary" id="leaf-run" disabled><span class="spin"></span><span class="t">Phân loại</span></button>
+        <p class="hint">Ảnh được đưa về hình vuông (không giữ tỉ lệ) đúng như lúc huấn luyện.</p>
+      </div>
+      <div class="card result" id="leaf-result">
+        <div class="empty" id="leaf-empty">
+          <svg viewBox="0 0 48 48"><path d="M10 38C10 20 20 10 40 8c0 20-10 30-28 30Z"/><path d="M10 38 28 20"/></svg>
+          <p>Kết quả sẽ hiện ở đây</p>
+        </div>
+        <div id="leaf-out" hidden>
+          <div class="verdict">
+            <span class="badge big" id="leaf-badge">-</span>
+            <span class="ms" id="leaf-ms"></span>
+          </div>
+          <div class="gauge">
+            <div class="gauge-bar"><div class="g-h" id="g-h"></div><div class="g-d" id="g-d"></div><i class="mark" title="Ngưỡng 0.5"></i></div>
+            <div class="gauge-lbl"><span>Bình thường <b id="p-h">-</b></span><span><b id="p-d">-</b> Có dấu hiệu</span></div>
+          </div>
+          <p class="hint">Quyết định: P(Bình thường) ≥ 0.5 → Bình thường, ngược lại → Có dấu hiệu.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
+  <p>Nhãn Bình thường / Có dấu hiệu là nhãn của dataset, không phải chẩn đoán bệnh. Phân loại tán trên ảnh UAV chưa được kiểm chứng.</p>
+</footer>
+
+<div id="toasts" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

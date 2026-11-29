@@ -1,0 +1,17 @@
+defaults: [detection/configs/deployment/video_pipeline.yaml]
+backend: openvino_int8
+detector:
+  run: outputs/kaggle/p_yolo26n_v6_A/outputs/runs/20261127-105646_p_yolo26n_v6_A_s42
+  postprocess:
+    near: {method: core_nms, iou: 0.3, score_thr: 0.60}
+    far:  {method: core_nms, iou: 0.3, score_thr: 0.57}
+modes:
+  near: {group: thai_lan}
+  far:  {group: Images_AAA}
+classifier:
+  run: outputs/kaggle/cls_p_yolo26n_v4_r1024_1st_noes_lr001/outputs/runs/20261128-145725_cls_p_yolo26n_v4_r1024_1st_noes_lr001_s0
+  weights: last.pt
+  imgsz: 1024
+  backend: openvino_int8
+  int8_calib_data: data/leaf_v4/sq1024_from_orig
+  threshold: {class: healthy, threshold: 0.5}

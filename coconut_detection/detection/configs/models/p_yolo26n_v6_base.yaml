@@ -1,0 +1,43 @@
+defaults: [detection/configs/models/p_yolo26n_sahi.yaml, detection/configs/data/uav_v6.yaml]
+experiment: {name: p_yolo26n_v6_base}
+data: {variant: clahe, fit_val_list: val_tiles.txt}
+preprocess:
+  tile_val: true
+  tiles:
+    - {size: 1024, cut: 2048, overlap: 0.4, min_area_ratio: 0.3, groups: [thai_lan]}
+    - {size: 640, overlap: 0.3, min_area_ratio: 0.5, groups: [Images_BBB, Images_CCC, Images_AAA]}
+    - {size: 640, overlap: 0.5, min_area_ratio: 0.5, groups: [Images_EEE]}
+  resize: {groups: [Images_4], max_side: 1024}
+  repeat:
+    groups: [Images_4, Images_BBB, Images_CCC, Images_EEE]
+    times: 2
+postprocess:
+  methods: [core_nms]
+  iou_grid: [0.3]
+  criterion: mae
+train:
+  imgsz: 1024
+  batch: 32
+  patience: 100
+  save_period: 5
+  cos_lr: true
+  amp: true
+  cache: disk
+  deterministic: true
+  optimizer: AdamW
+  weight_decay: 0.0005
+  mosaic: 0.3
+  mixup: 0.0
+  fliplr: 0.5
+  flipud: 0.0
+  degrees: 5.0
+  translate: 0.1
+  scale: 0.5
+  hsv_h: 0.01
+  hsv_s: 0.3
+  hsv_v: 0.25
+  albumentations:
+    - {name: RandomBrightnessContrast, brightness_limit: 0.15, contrast_limit: 0.15, p: 0.2}
+    - {name: GaussianBlur, blur_limit: [3, 5], p: 0.05}
+    - {name: MotionBlur, blur_limit: [3, 5], p: 0.05}
+  checkpoint_select: last

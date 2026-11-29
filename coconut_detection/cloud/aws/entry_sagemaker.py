@@ -1,19 +1,11 @@
-"""Entry point inside the SageMaker training container (copied as sm_entry.py to the root of sourcedir.tar.gz).
-
-SageMaker passes hyperparameters as command-line arguments (--mode train|tune --config ... --set [...]) and data
-channels as /opt/ml/input/data/<channel> (env SM_CHANNEL_<NAME>). This script:
-  1. maps channels to the COCONUT_* paths (uav, leaf) and writes all outputs to
-     /opt/ml/checkpoints (synced to S3 continuously -> resume after a stop or spot interruption);
-  2. reads the W&B API key from AWS Secrets Manager (env WANDB_SECRET_NAME) when given;
-  3. resumes the newest unfinished run of this experiment if one is in /opt/ml/checkpoints, else starts one;
-  4. copies metrics, configs and best weights to /opt/ml/model (-> model.tar.gz in the S3 output path).
-"""
 import argparse
 import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parent
@@ -26,12 +18,30 @@ def load_wandb_key() -> None:
     if not secret or os.environ.get("WANDB_API_KEY"):
         return
     import boto3
-    value = boto3.client("secretsmanager").get_secret_value(SecretId=secret)["SecretString"]
+    try:
+        value = boto3.client("secretsmanager").get_secret_value(SecretId=secret)["SecretString"]
+    except Exception as e:  # noqa: BLE001 - tracking must never stop training (shared/tracking.py)
+        print(f"W&B key not loaded from secret {secret!r} ({e}); training continues without W&B", flush=True)
+        return
     try:
         value = json.loads(value).get("WANDB_API_KEY", value)
     except (json.JSONDecodeError, AttributeError):
         pass
     os.environ["WANDB_API_KEY"] = value
+
+
+def memory_monitor(period_s: int = 120) -> None:
+    import psutil
+    peak = 0.0
+    while True:
+        vm = psutil.virtual_memory()
+        peak = max(peak, vm.percent)
+        gpu = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True).stdout.strip()
+        warn = " WARNING RAM > 90 %" if vm.percent > 90 else ""
+        print(f"[mem] RAM {vm.used / 2**30:.1f}/{vm.total / 2**30:.1f} GB ({vm.percent:.0f} %, peak {peak:.0f} %) "
+              f"GPU MiB used,total {gpu}{warn}", flush=True)
+        time.sleep(period_s)
 
 
 def main() -> None:
@@ -53,7 +63,7 @@ def main() -> None:
     env["WANDB_API_KEY"] = os.environ.get("WANDB_API_KEY", "")
     overrides = json.loads(a.set) if a.set.startswith("[") else [a.set]
     seeds = json.loads(a.seeds)
-    task = a.config.replace("\\", "/").split("/")[0]   # detection | classification
+    task = a.config.replace("\\", "/").split("/")[0]
     if a.mode == "tune":
         tune = "detection/scripts/tune_yolo.py" if task == "detection" else "classification/scripts/tune_yolo_cls.py"
         cmd = [sys.executable, tune, "--config", a.config]
@@ -64,11 +74,12 @@ def main() -> None:
     if overrides:
         cmd += ["--set", *overrides]
     print("running:", " ".join(cmd), flush=True)
+    threading.Thread(target=memory_monitor, daemon=True).start()
     rc = subprocess.run(cmd, cwd=CODE, env=env).returncode
     MODEL.mkdir(parents=True, exist_ok=True)
     for pat in ("runs/*/metrics.json", "runs/*/config.yaml", "runs/*/env.json", "runs/*/history.csv", "runs/*/train.log",
                 "runs/*/checkpoints/best.pt", "runs/*/ultralytics/weights/best.pt", "runs/*/checkpoints/best.ckpt",
-                "runs/*/final.pt", "runs/*/figures/*.png",
+                "runs/*/final.pt", "runs/*/figures/*.png", "runs/*/predictions/*.json",
                 "tuning/*/summary.json", "tuning/*/best_params.yaml", "tuning/*/trials.csv"):
         for f in CKPT.glob(pat):
             dst = MODEL / f.relative_to(CKPT)

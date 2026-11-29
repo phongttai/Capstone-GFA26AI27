@@ -1,15 +1,12 @@
-# Automatic upload of a finished run. Everything is OFF by default: uploading publishes results to an external
-# service, so switch a target on deliberately (here, or per run: --set sync.s3.enabled=true).
-# Credentials are never written here (README: "Kết nối Kaggle / AWS").
 sync:
   kaggle:
     enabled: false
-    results_dataset: <kaggle-username>/coconut-runs   # private dataset holding outputs/runs (one version per push)
+    results_dataset: <kaggle-username>/coconut-runs
     results_title: coconut-runs
-    include_checkpoints: false   # *.pt / *.ckpt are large; turn on to keep weights on Kaggle
-    push_from_kaggle: false      # inside a Kaggle kernel the output folder is already saved by Kaggle
+    include_checkpoints: false
+    push_from_kaggle: false
   s3:
     enabled: false
-    bucket: <your-bucket>        # private bucket (Block Public Access on)
+    bucket: <your-bucket>
     prefix: coconut/runs
     include_checkpoints: true

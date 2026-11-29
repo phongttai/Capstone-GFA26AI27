@@ -1,9 +1,3 @@
-"""YAML configs with `defaults:` inheritance, `${a.b}` interpolation and `key=value` CLI overrides.
-
-Every path in a config (including the files listed under `defaults:`) is relative to the project folder
-coconut_detection/, so detection/, classification/ and cloud/ configs can share shared/configs/*.yaml.
-On Kaggle / SageMaker the data and output folders are replaced through the COCONUT_* environment variables.
-"""
 from __future__ import annotations
 
 import copy
@@ -33,7 +27,11 @@ def resolve_path(p: str | Path) -> Path:
 def deep_merge(base: dict, override: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in override.items():
-        out[k] = deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else copy.deepcopy(v)
+        out[k] = (
+            deep_merge(out[k], v)
+            if isinstance(v, dict) and isinstance(out.get(k), dict)
+            else copy.deepcopy(v)
+        )
     return out
 
 
@@ -72,14 +70,13 @@ def _interpolate(node: Any, root: dict) -> Any:
         return [_interpolate(v, root) for v in node]
     if isinstance(node, str):
         whole = _REF.fullmatch(node)
-        if whole:  # keep the referenced type when the value is only a reference
+        if whole:
             return _interpolate(get_key(root, whole.group(1)), root)
         return _REF.sub(lambda m: str(_interpolate(get_key(root, m.group(1)), root)), node)
     return node
 
 
 def parse_override(text: str) -> tuple[str, Any]:
-    """'train.epochs=50' -> ('train.epochs', 50); the value is parsed as YAML."""
     if "=" not in text:
         raise ValueError(f"override must be key=value, got {text!r}")
     key, value = text.split("=", 1)

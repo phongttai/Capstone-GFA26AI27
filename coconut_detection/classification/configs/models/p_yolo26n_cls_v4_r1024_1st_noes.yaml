@@ -1,0 +1,4 @@
+defaults: [classification/configs/models/p_yolo26n_cls_v4_r512_1st_noes.yaml]
+experiment: {name: cls_p_yolo26n_v4_r1024_1st_noes_lr001}
+preprocess: {square_size: 1024}
+train: {imgsz: 1024, lr0: 0.001, batch: 16}

@@ -1,10 +1,3 @@
-"""Command-line runner shared by detection/scripts/train.py and classification/scripts/train.py:
-one run per seed, resume (--resume <run folder> or --auto_resume), W&B start/finish, optional push to Kaggle / S3.
-
-  --config <yaml> [--seeds 0 1 2] [--set key=value ...]
-  --resume outputs/runs/<run>        continue an interrupted run with its saved config
-  --auto_resume                      continue the newest unfinished run of each seed, skip finished seeds
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +9,14 @@ from typing import Callable
 
 from shared import tracking
 from shared.config import load_config, set_key
-from shared.run import create_run_dir, finished_run, get_logger, latest_unfinished_run, open_run_dir, seed_everything
+from shared.run import (
+    create_run_dir,
+    finished_run,
+    get_logger,
+    latest_unfinished_run,
+    open_run_dir,
+    seed_everything,
+)
 
 RunFn = Callable[[dict, Path, object, object], dict]
 
@@ -34,13 +34,13 @@ def run_one(run_fn: RunFn, cfg: dict, run_dir: Path, log) -> None:
     finally:
         tracking.finish(run, failed)
     from cloud.sync import sync_run
+
     pushed = sync_run(cfg, run_dir, log)
     if pushed:
         log.info(f"pushed: {pushed}")
 
 
 def main(run_fn: RunFn, adapt_seed_cfg: Callable[[dict, dict | None], dict] | None = None) -> None:
-    """adapt_seed_cfg(cfg, first_run_metrics) lets a task change runs 2..N from run 1 (Richter & Kim protocol)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--config")
     ap.add_argument("--set", nargs="*", default=[], help="config overrides key=value")

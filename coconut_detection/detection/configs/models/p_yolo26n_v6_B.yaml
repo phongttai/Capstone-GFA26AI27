@@ -1,0 +1,6 @@
+defaults: [detection/configs/models/p_yolo26n_v6_base.yaml]
+experiment: {name: p_yolo26n_v6_B}
+train:
+  stages:
+    - {name: frozen, freeze: 11, lr0: 0.002, epochs: 15, close_mosaic: 0}
+    - {name: full, freeze: null, lr0: 0.0002, warmup_epochs: 0, epochs: 25, close_mosaic: 10}

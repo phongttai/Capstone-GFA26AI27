@@ -1,0 +1,8 @@
+defaults: [detection/configs/tuning/yolo26n_sahi_optuna.yaml]
+experiment: {name: p_yolo26n_sahi_m30_v4}
+preprocess:
+  tiles:
+    - {size: 1024, cut: 2048, overlap: 0.4, min_area_ratio: 0.3, groups: [thai_lan]}
+    - {size: 640, overlap: 0.3, min_area_ratio: 0.5,
+       groups: [Images_1, Images_4, Images_5, Images_7, Images_AAA, Images_BBB, Images_CCC, Images_EEE]}
+tuning: {study_name: yolo26n_sahi_m30}

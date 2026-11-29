@@ -1,0 +1,5 @@
+defaults: [detection/configs/models/d2_deepforest_finetune.yaml, detection/configs/data/uav_v6.yaml]
+experiment: {name: d2_deepforest_finetune_v6}
+preprocess:
+  tiles: {size: 512, overlap: 0.25, min_area_ratio: 0.5, groups: [Images_4, Images_AAA, Images_BBB, Images_CCC, Images_EEE]}
+postprocess: {methods: [core_nms], iou_grid: [0.3], criterion: mae}

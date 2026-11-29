@@ -1,5 +1,3 @@
-"""Parameters, FLOPs (torch.utils.flop_counter: a multiply-add counts as 2 FLOPs) and latency of a classifier at
-its input size, batch 1, on the current device (docs/baseline_decision.md B: "tham số, FLOPs, FPS")."""
 from __future__ import annotations
 
 import time
@@ -12,7 +10,9 @@ from shared.run import environment
 
 
 @torch.no_grad()
-def classifier_cost(model: torch.nn.Module, image_size: int, device: str, warmup: int = 10, repeats: int = 50) -> dict:
+def classifier_cost(
+    model: torch.nn.Module, image_size: int, device: str, warmup: int = 10, repeats: int = 50
+) -> dict:
     model = model.eval().to(device)
     x = torch.zeros(1, 3, image_size, image_size, device=device)
     with FlopCounterMode(display=False) as fc:
@@ -27,7 +27,11 @@ def classifier_cost(model: torch.nn.Module, image_size: int, device: str, warmup
         model(x)
         sync()
         ts.append(time.perf_counter() - t0)
-    return {"params_m": sum(p.numel() for p in model.parameters()) / 1e6, "gflops": fc.get_total_flops() / 1e9,
-            "input": [1, 3, image_size, image_size], "device": environment().get("gpu", "cpu"),
-            "latency_ms": {"mean": float(np.mean(ts) * 1e3), "median": float(np.median(ts) * 1e3)},
-            "fps": 1.0 / float(np.mean(ts))}
+    return {
+        "params_m": sum(p.numel() for p in model.parameters()) / 1e6,
+        "gflops": fc.get_total_flops() / 1e9,
+        "input": [1, 3, image_size, image_size],
+        "device": environment().get("gpu", "cpu"),
+        "latency_ms": {"mean": float(np.mean(ts) * 1e3), "median": float(np.median(ts) * 1e3)},
+        "fps": 1.0 / float(np.mean(ts)),
+    }

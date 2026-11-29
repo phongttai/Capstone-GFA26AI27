@@ -1,0 +1,4 @@
+defaults: [classification/configs/models/p_yolo26n_cls_v4_r224.yaml]
+experiment: {name: cls_p_yolo26n_v4_r512_f1}
+preprocess: {square_size: 512}
+train: {imgsz: 512}

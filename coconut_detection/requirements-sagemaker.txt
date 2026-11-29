@@ -1,8 +1,8 @@
-# Installed by the SageMaker PyTorch container (torch 2.10 / py3.13 already in the image) from sourcedir.tar.gz.
 pyyaml
 pycocotools==2.0.11
 ultralytics==8.4.190
 deepforest==2.1.0
+transformers==4.55.4
 optuna==5.0.0
 wandb==0.31.0
 matplotlib
@@ -11,4 +11,5 @@ torchmetrics==1.9.0
 ensemble-boxes==1.0.9
 scikit-learn==1.9.1
 opencv-python-headless
-sahi==0.12.8             # tiling of youtube_1 (slice_image for training tiles, get_slice_bboxes at inference)
+sahi==0.12.8
+albumentations==2.0.8
