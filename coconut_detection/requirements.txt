@@ -1,21 +1,19 @@
-# Main environment (versions checked on PyPI 2026-10-27). Install torch/torchvision first for your CUDA
-# (https://pytorch.org). Local env at the time of writing: Python 3.11.1, torch 2.4.1+cu124, torchvision 0.19.1.
 torch>=2.2
 torchvision>=0.17
 numpy
 pillow
 pyyaml
-pycocotools==2.0.11      # shared COCO evaluator (mAP)
-ultralytics==8.4.190     # YOLO26, YOLO26-cls (AGPL-3.0)
-deepforest==2.1.0        # D2 DeepForest (MIT); pulls pytorch-lightning >= 2.6
-optuna==5.0.0            # YOLO hyper-parameter search
-wandb==0.31.0            # experiment tracking
-opencv-python            # CLAHE enhancement, video input (also a dependency of ultralytics)
-matplotlib               # visualisation
-# optional, deployment API only: pip install -r requirements-deploy.txt
-# added 2026-10-27 (libraries instead of hand-written code; versions checked on PyPI)
-pytorch-lightning==2.6.6 # training loop, checkpoint/resume, early stopping, AMP (also required by deepforest)
-torchmetrics==1.9.0      # in-training val mAP / accuracy
-ensemble-boxes==1.0.9    # NMS / Soft-NMS / WBF
-scikit-learn==1.9.1      # counting MAE/RMSE, classification report
-sahi==0.12.8             # tiling of youtube_1 (slice_image for training tiles, get_slice_bboxes at inference)
+pycocotools==2.0.11
+ultralytics==8.4.190
+deepforest==2.1.0
+transformers==4.55.4
+optuna==5.0.0
+wandb==0.31.0
+opencv-python
+matplotlib
+pytorch-lightning==2.6.6
+torchmetrics==1.9.0
+ensemble-boxes==1.0.9
+scikit-learn==1.9.1
+sahi==0.12.8
+albumentations==2.0.8

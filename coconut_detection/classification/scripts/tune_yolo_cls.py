@@ -1,13 +1,11 @@
-"""Optuna search for YOLO26-cls on the leaf split (val only), then an optional final retrain through the normal
-pipeline. Re-running continues the study (SQLite under outputs/tuning/<study>/).
-
-  python classification/scripts/tune_yolo_cls.py --config classification/configs/tuning/yolo26n_cls_optuna.yaml
-"""
 import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
+from shared.entry import enter_project  # noqa: E402
+
+enter_project()
 
 from classification.pipeline import run_classification  # noqa: E402
 from classification.preprocessing.images import prepare  # noqa: E402

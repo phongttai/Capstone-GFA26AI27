@@ -1,5 +1,3 @@
-"""Module 9 - minimal HTTP inference API (FastAPI, optional dependency): POST an image, get the tree count, boxes
-and timings. Single-user demo for the thesis (CLAUDE.md: no multi-user SaaS). Run: python detection/scripts/deploy.py serve --run ..."""
 from __future__ import annotations
 
 import io
@@ -19,7 +17,10 @@ def create_app(svc: CountingService):
 
     @app.get("/health")
     def health():
-        return {"model": svc.model_name, "postprocess": {"method": svc.method, "iou": svc.iou, "score_thr": svc.score_thr}}
+        return {
+            "model": svc.model_name,
+            "postprocess": {"method": svc.method, "iou": svc.iou, "score_thr": svc.score_thr},
+        }
 
     @app.post("/count")
     async def count(file: UploadFile = File(...)):

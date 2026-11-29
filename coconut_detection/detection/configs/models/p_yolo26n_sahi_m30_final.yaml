@@ -1,0 +1,11 @@
+defaults: [detection/configs/models/p_yolo26n_sahi.yaml]
+experiment: {name: p_yolo26n_sahi_m30_v4_optuna}
+preprocess:
+  tiles:
+    - {size: 1024, cut: 2048, overlap: 0.4, min_area_ratio: 0.3, groups: [thai_lan]}
+    - {size: 640, overlap: 0.3, min_area_ratio: 0.5,
+       groups: [Images_1, Images_4, Images_5, Images_7, Images_AAA, Images_BBB, Images_CCC, Images_EEE]}
+train:
+  stages:
+    - {name: frozen, freeze: 11}
+    - {name: full, freeze: null, lr0_scale: 0.1, warmup_bias_lr: 0.0, lr0: 0.001, box: 7.5, cls: 0.5, mosaic: 0.3, scale: 0.25}

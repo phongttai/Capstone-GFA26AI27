@@ -1,0 +1,3 @@
+defaults: [classification/configs/models/p_yolo26n_cls_optuna.yaml]
+experiment: {name: cls_p_yolo26n_optuna_noerase}
+train: {erasing: 0.0}

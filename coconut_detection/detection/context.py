@@ -1,5 +1,3 @@
-"""What the preprocessing, model, training and evaluation layers share about one run (models/ never imports
-training/, training/ never imports pipeline.py)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,9 +11,9 @@ class RunContext:
     cfg: dict
     run_dir: Path
     log: object
-    wandb_run: object = None          # shared/tracking.start() result or None
-    manifest: dict | None = None      # this model's preprocessing output
-    eval_gt: dict | None = None       # shared scoring ground truth
+    wandb_run: object = None
+    manifest: dict | None = None
+    eval_gt: dict | None = None
     device: str = field(default_factory=lambda: "cuda" if torch.cuda.is_available() else "cpu")
 
     def __post_init__(self):

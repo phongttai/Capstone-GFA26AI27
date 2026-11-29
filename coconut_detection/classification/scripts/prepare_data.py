@@ -1,13 +1,11 @@
-"""Leaf preprocessing without training: layout check + one-off resize (reuses data/leaf_v2_1/resized_512 when the
-image counts match).
-
-  python classification/scripts/prepare_data.py --config classification/configs/models/convnext_tiny_richter.yaml
-"""
 import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
+from shared.entry import enter_project  # noqa: E402
+
+enter_project()
 
 from classification.preprocessing.images import prepare  # noqa: E402
 from shared.config import load_config  # noqa: E402

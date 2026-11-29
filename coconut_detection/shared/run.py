@@ -1,8 +1,3 @@
-"""Run folders, seeding, logging and environment capture.
-
-outputs/runs/<YYYYmmdd-HHMMSS>_<experiment>_s<seed>/ holds config.yaml, env.json, train.log, run_state.json
-(W&B id, phase status), the framework's checkpoints and metrics.json. Resuming re-opens the same folder.
-"""
 from __future__ import annotations
 
 import json
@@ -17,16 +12,36 @@ import yaml
 
 from shared.config import resolve_path
 
-TRACKED_PACKAGES = ("torch", "torchvision", "pytorch-lightning", "torchmetrics", "ultralytics", "deepforest",
-                    "transformers", "sahi", "ensemble-boxes", "pycocotools", "scikit-learn", "opencv-python",
-                    "optuna", "wandb", "numpy", "kaggle", "boto3")
+TRACKED_PACKAGES = (
+    "torch",
+    "torchvision",
+    "pytorch-lightning",
+    "torchmetrics",
+    "ultralytics",
+    "deepforest",
+    "transformers",
+    "sahi",
+    "ensemble-boxes",
+    "pycocotools",
+    "scikit-learn",
+    "opencv-python",
+    "optuna",
+    "wandb",
+    "numpy",
+    "kaggle",
+    "boto3",
+)
 
 
 def seed_everything(seed: int, deterministic: bool = False) -> None:
-    from pytorch_lightning import seed_everything as pl_seed  # seeds python, numpy, torch (+ workers)
+    from pytorch_lightning import (
+        seed_everything as pl_seed,
+    )
+
     pl_seed(seed, workers=True)
     if deterministic:
         import torch
+
         torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = True, False
 
 
@@ -39,10 +54,11 @@ def environment() -> dict:
             pass
     try:
         import torch
+
         env["cuda_available"] = torch.cuda.is_available()
         if torch.cuda.is_available():
             env["gpu"] = torch.cuda.get_device_name(0)
-            env["gpu_mem_gb"] = round(torch.cuda.get_device_properties(0).total_memory / 2 ** 30, 2)
+            env["gpu_mem_gb"] = round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2)
     except ImportError:
         pass
     return env
@@ -57,15 +73,19 @@ def _pattern(cfg: dict) -> str:
 
 
 def create_run_dir(cfg: dict) -> Path:
-    run = runs_root(cfg) / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['experiment']['name']}_s{cfg['experiment']['seed']}"
+    run = (
+        runs_root(cfg)
+        / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['experiment']['name']}_s{cfg['experiment']['seed']}"
+    )
     run.mkdir(parents=True, exist_ok=False)
-    (run / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    (run / "config.yaml").write_text(
+        yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
     write_json(run / "env.json", environment())
     return run
 
 
 def open_run_dir(run: str | Path) -> tuple[Path, dict]:
-    """Existing run folder + its saved config (the saved config wins on resume)."""
     run = Path(run).resolve()
     if not (run / "config.yaml").exists():
         raise FileNotFoundError(f"{run} is not a run folder (config.yaml missing)")
@@ -75,13 +95,21 @@ def open_run_dir(run: str | Path) -> tuple[Path, dict]:
 
 def latest_unfinished_run(cfg: dict) -> Path | None:
     root = runs_root(cfg)
-    cands = sorted((p for p in root.glob(_pattern(cfg)) if not (p / "DONE").exists()), reverse=True) if root.exists() else []
+    cands = (
+        sorted((p for p in root.glob(_pattern(cfg)) if not (p / "DONE").exists()), reverse=True)
+        if root.exists()
+        else []
+    )
     return cands[0] if cands else None
 
 
 def finished_run(cfg: dict) -> Path | None:
     root = runs_root(cfg)
-    done = sorted((p for p in root.glob(_pattern(cfg)) if (p / "DONE").exists()), reverse=True) if root.exists() else []
+    done = (
+        sorted((p for p in root.glob(_pattern(cfg)) if (p / "DONE").exists()), reverse=True)
+        if root.exists()
+        else []
+    )
     return done[0] if done else None
 
 
@@ -109,7 +137,9 @@ def get_logger(run_dir: Path | None = None, name: str = "coconut") -> logging.Lo
         log.addHandler(h)
     if run_dir is not None:
         target = str((run_dir / "train.log").resolve())
-        if not any(isinstance(h, logging.FileHandler) and h.baseFilename == target for h in log.handlers):
+        if not any(
+            isinstance(h, logging.FileHandler) and h.baseFilename == target for h in log.handlers
+        ):
             fh = logging.FileHandler(target, encoding="utf-8")
             fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
             log.addHandler(fh)

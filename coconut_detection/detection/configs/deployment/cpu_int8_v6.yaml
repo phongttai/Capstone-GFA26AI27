@@ -1,0 +1,13 @@
+image_root: D:/KLTN/UAV/dataset_v6
+gt: data/uav_v6/_eval
+out: outputs/cpu_int8_v6
+int8: {calib_images: 300, seed: 0}
+box_head_calib: 64
+threads: 8
+models:
+  yolo:  outputs/kaggle/p_yolo26n_v6_A/outputs/runs/20261127-105646_p_yolo26n_v6_A_s42
+  frcnn: outputs/kaggle/d1_frcnn_r50fpn_v6/outputs/runs/20261127-155355_d1_frcnn_r50fpn_v6_s42
+  df:    outputs/kaggle/d2_deepforest_finetune_v6/outputs/runs/20261127-155520_d2_deepforest_finetune_v6_s42
+bench:
+  frames: {thai_lan: 6, youtube: 6}
+  threads: [4, 6, 8, 12, 16]

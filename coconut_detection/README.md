@@ -7,6 +7,8 @@ PyTorch. Bộ mô hình lấy theo `../docs/baseline_decision.md`.
 | Phát hiện + đếm | Faster R-CNN R50-FPN · DeepForest (zero-shot / fine-tune), theo Fu et al. 2026 | YOLO26 |
 | Phân loại lá | ConvNeXt-Tiny (mô hình tốt nhất của Richter & Kim 2025), giao thức của bài | YOLO26-cls |
 
+Người mới đọc nên bắt đầu từ bản đồ của từng mô hình: [`detection/README.md`](detection/README.md) (phát hiện + đếm) và [`classification/README.md`](classification/README.md) (phân loại lá).
+
 ## Cấu trúc
 ```
 coconut_detection/

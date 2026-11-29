@@ -1,4 +1,3 @@
-# Optuna search for YOLO26n-cls on the leaf split (val only). imgsz stays 224 (same input as the baselines).
 defaults: [classification/configs/models/p_yolo26n_cls.yaml]
 tuning:
   study_name: yolo26n_cls_leaf
@@ -8,16 +7,16 @@ tuning:
   trial_patience: 5
   n_trials: 30
   timeout_hours: 8
-  sampler: {type: tpe, seed: 42, n_startup_trials: 8}
+  sampler: {type: tpe, seed: 42, n_startup_trials: 8, multivariate: true}
   pruner: {type: median, n_startup_trials: 5, n_warmup_steps: 3}
   stop: {target: null, patience_trials: 8, min_delta: 0.002}
   retry_failed: 1
   oom_retry_halve_batch: true
   search_space:
-    lr0: {type: float, low: 0.0001, high: 0.02, log: true}
+    lr0: {type: float, low: 0.0001, high: 0.005, log: true}
     lrf: {type: float, low: 0.005, high: 0.2, log: true}
     weight_decay: {type: float, low: 0.00005, high: 0.001, log: true}
     dropout: {type: float, low: 0.0, high: 0.5}
     hsv_h: {type: float, low: 0.0, high: 0.05}
     fliplr: {type: float, low: 0.0, high: 0.5}
-  final: {retrain: true, epochs: 200}   # same budget as the baselines
+  final: {retrain: true, epochs: 200}

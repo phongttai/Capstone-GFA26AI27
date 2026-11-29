@@ -1,26 +1,21 @@
-# AWS SageMaker training jobs (cloud/sagemaker.py, scripts/sagemaker_job.py). Fill the <...> values.
-# Nothing secret goes here: the job role gives S3 access; the W&B key is read from AWS Secrets Manager in the job.
 sagemaker:
-  region: ap-southeast-1
-  role_arn: arn:aws:iam::<account-id>:role/<SageMaker-execution-role>
-  bucket: <your-bucket>           # private bucket (Block Public Access on)
+  region: ap-northeast-1
+  role_arn: arn:aws:iam::857745822762:role/coconut-sagemaker-role
+  bucket: coconut-data-857745822762-apne1
   prefix: coconut
   job_prefix: coconut
-  # AWS PyTorch training image (tag verified 2026-10-27 in aws/deep-learning-containers, PyTorch 2.10, py313,
-  # CUDA 13.0, support until 2027-01-21). Registry account 763104351884 is the usual DLC account: CẦN KIỂM CHỨNG
-  # for your region in the AWS DLC documentation before the first launch.
-  image: 763104351884.dkr.ecr.ap-southeast-1.amazonaws.com/pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker
-  instance_type: ml.g5.xlarge     # 1x A10G 24 GB; check quota and price in your account/region
-  spot: true                      # Managed Spot Training; interruptions resume from /opt/ml/checkpoints
+  image: 763104351884.dkr.ecr.ap-northeast-1.amazonaws.com/pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker
+  instance_type: ml.g5.xlarge
+  spot: true
   max_run_hours: 24
-  max_wait_hours: 48              # spot only: total time including waiting for capacity
+  max_wait_hours: 48
   volume_gb: 100
   input_mode: File
   requirements: requirements-sagemaker.txt
-  checkpoint_key: null            # set (or --checkpoint_key) to continue from an earlier job's S3 checkpoints
-  channels:                       # uploaded with scripts/cloud_push.py data --target s3
-    uav: s3://${sagemaker.bucket}/${sagemaker.prefix}/data/coconut-uav-v4/
+  checkpoint_key: null
+  channels:
+    uav: s3://${sagemaker.bucket}/detection/dataset_v4/
     leaf: s3://${sagemaker.bucket}/${sagemaker.prefix}/data/coconut-leaf-v2-1/
   environment:
-    WANDB_SECRET_NAME: coconut/wandb   # Secrets Manager secret holding the W&B API key (plain or {"WANDB_API_KEY": ...})
+    WANDB_SECRET_NAME: coconut/wandb
     WANDB_PROJECT: coconut-uav

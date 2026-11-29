@@ -1,0 +1,7 @@
+defaults: [detection/configs/deployment/video_v6_yolo.yaml]
+detector:
+  run: outputs/kaggle/d2_deepforest_finetune_v6/outputs/runs/20261127-155520_d2_deepforest_finetune_v6_s42
+  openvino: outputs/cpu_int8_v6/df/openvino_int8
+  postprocess:
+    near: {method: core_nms, iou: 0.3, score_thr: 0.53}
+    far:  {method: core_nms, iou: 0.3, score_thr: 0.54}

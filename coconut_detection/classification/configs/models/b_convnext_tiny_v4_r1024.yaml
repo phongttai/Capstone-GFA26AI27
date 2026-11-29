@@ -1,0 +1,27 @@
+defaults: [classification/configs/models/convnext_tiny_richter.yaml]
+experiment: {name: cls_b_convnext_tiny_v4_r1024}
+data:
+  name: leaf_v4
+  image_size: 1024
+  augment:
+    - {RandomResizedCrop: {size: 1024, scale: [0.5, 1.0]}}
+    - {RandomHorizontalFlip: {p: 0.5}}
+    - {RandAugment: {}}
+    - {RandomErasing: {p: 0.4}}
+preprocess: {resize_long_side: null, square_size: 1024}
+train:
+  batch_size: 4
+  accumulate: 16
+  precision: 16-mixed
+  workers: 4
+  followup: null
+  phases:
+    - name: full_finetune
+      trainable: all
+      optimizer: sgd
+      lr: 0.001
+      optimizer_kwargs: {momentum: 0.937, weight_decay: 0.0005, nesterov: true}
+      scheduler: {name: linear, warmup_epochs: 3, min_lr_ratio: 0.01}
+      max_epochs: 50
+      patience: null
+      select: last

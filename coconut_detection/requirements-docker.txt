@@ -1,0 +1,10 @@
+ultralytics==8.4.190
+openvino==2026.4.1
+numpy==2.3.3
+pillow==11.3.0
+pyyaml==6.0.3
+sahi==0.12.8
+ensemble-boxes==1.0.9
+fastapi==0.120.4
+uvicorn==0.38.0
+python-multipart==0.0.20

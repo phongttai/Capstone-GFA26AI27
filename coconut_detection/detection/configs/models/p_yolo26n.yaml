@@ -1,27 +1,27 @@
-# Proposed - YOLO26 (Ultralytics 8.4.190, AGPL-3.0) on the CLAHE version; augmentation on the fly during training
-# (Ultralytics arguments below), not as preprocessing. Scale (n/s/m) and imgsz: ĐANG CÂN NHẮC; tune with
-# detection/configs/tuning/yolo26n_optuna.yaml. Keys under train: go to YOLO.train().
 defaults: [detection/configs/base.yaml]
 experiment: {name: p_yolo26n_clahe_v4, task: detection, model: yolo26, seed: 42}
 data: {variant: clahe}
-preprocess:                  # user's order: CLAHE -> split -> tile youtube_1 (train only); thai / chinese never tiled
-  tiles:                     # approved proposal 2026-10-27; Images_4/5/7 (2720 px, crowns 255-373 px) are not tiled
+preprocess:
+  tiles:
     size: 640
     overlap: 0.25
-    min_area_ratio: 0.5      # a cut box is kept if >= 50 % of it lies in the tile
-    groups: [Images_1, Images_AAA, Images_BBB, Images_CCC, Images_EEE]   # val/test frames of these: whole + tiles
+    min_area_ratio: 0.5
+    groups: [Images_1, Images_AAA, Images_BBB, Images_CCC, Images_EEE]
 model:
-  weights: yolo26n.pt        # downloaded by Ultralytics on first use
+  weights: yolo26n.pt
   max_det: 300
 train:
-  epochs: 100
-  imgsz: 1024                # far-view crowns are ~31-88 px at 640
+  epochs: 50
+  imgsz: 1024
   batch: 8
-  patience: 20               # early stopping
-  cos_lr: true               # LR scheduling
-  amp: true                  # mixed precision
-  # augmentation during training (Ultralytics)
-  multi_scale: 0.25          # +-25 % of imgsz
+  patience: 10
+  optimizer: SGD
+  lr0: 0.01
+  momentum: 0.937
+  weight_decay: 0.0005
+  cos_lr: true
+  amp: true
+  multi_scale: 0.25
   mosaic: 1.0
   close_mosaic: 10
   mixup: 0.1
@@ -29,12 +29,19 @@ train:
   hsv_s: 0.7
   hsv_v: 0.4
   fliplr: 0.5
-  flipud: 0.5                # nadir views
+  flipud: 0.5
   degrees: 0.0
   translate: 0.1
   scale: 0.5
   workers: 2
   deterministic: true
   save_period: 10
+  stages:
+    - name: frozen
+      freeze: 11
+    - name: full
+      freeze: null
+      lr0_scale: 0.1
+      warmup_bias_lr: 0.0
   checkpoint: null
   extra: {}

@@ -1,5 +1,3 @@
-"""Helpers shared by the per-model preprocessing steps: which lists to convert, where a step writes, and the
-manifest cache (a step is skipped when its manifest has the same signature; force=True rebuilds)."""
 from __future__ import annotations
 
 import json

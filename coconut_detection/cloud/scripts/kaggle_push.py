@@ -1,15 +1,11 @@
-"""Kaggle: upload data or run results as private Kaggle Datasets (cloud/kaggle/api.py).
-
-  python cloud/scripts/kaggle_push.py data --user <kaggle-username> --what uav --dry_run
-  python cloud/scripts/kaggle_push.py data --user <kaggle-username> --what leaf
-  python cloud/scripts/kaggle_push.py runs --user <kaggle-username> [--include_checkpoints]
-Credentials: `kaggle auth login`, or a token in ~/.kaggle/access_token / KAGGLE_API_TOKEN (never in this repo).
-"""
 import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
+from shared.entry import enter_project  # noqa: E402
+
+enter_project()
 
 from cloud.kaggle import api as kaggle  # noqa: E402
 from cloud.staging import DATASETS, dataset_files, select_files, stage  # noqa: E402
@@ -24,6 +20,14 @@ def main() -> None:
     ap.add_argument("--what", choices=list(DATASETS))
     ap.add_argument("--include_checkpoints", action="store_true")
     ap.add_argument("--dry_run", action="store_true")
+    ap.add_argument(
+        "--root", default=None, help="data folder to upload instead of the one in paths.yaml"
+    )
+    ap.add_argument(
+        "--name",
+        default=None,
+        help="Kaggle dataset slug instead of the default (e.g. coconut-uav-v5)",
+    )
     a = ap.parse_args()
     log, paths = get_logger(), load_config("shared/configs/paths.yaml")["paths"]
     out_root = resolve_path(paths["output_root"])
@@ -31,13 +35,18 @@ def main() -> None:
         if not a.what:
             ap.error("--what is required for data")
         name, key = DATASETS[a.what]
-        base = Path(paths[key]); files = dataset_files(base, a.what)
+        name = a.name or name
+        base = resolve_path(a.root) if a.root else Path(paths[key])
+        files = dataset_files(base, a.what)
     else:
         name, base = "coconut-runs", out_root / "runs"
         files = select_files(base, a.include_checkpoints)
-    log.info(f"{len(files)} files, {sum(f.stat().st_size for f in files) / 2 ** 30:.2f} GB from {base}")
+    log.info(
+        f"{len(files)} files, {sum(f.stat().st_size for f in files) / 2**30:.2f} GB from {base}"
+    )
     if a.dry_run:
-        print("\n".join(str(f.relative_to(base)) for f in files[:20])); return
+        print("\n".join(str(f.relative_to(base)) for f in files[:20]))
+        return
     staging = stage(files, base, out_root / "_staging" / f"kaggle_{name}")
     print(kaggle.push_dataset(staging, f"{a.user}/{name}", name, f"upload {a.kind}", log))
 

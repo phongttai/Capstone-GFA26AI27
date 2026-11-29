@@ -1,0 +1,37 @@
+out: outputs/final_evaluation
+detection:
+  gt: data/uav_v4/_eval_gt_20261028_original
+  image_root: D:/KLTN/UAV/dataset_v4
+  postprocess:
+    methods: [nms, wbf]
+    iou_grid: [0.3, 0.4, 0.5, 0.6, 0.7]
+    score_grid: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
+    criterion: mae
+  n_examples: 12
+  runs:
+    - outputs/kaggle/d1_frcnn_r50fpn_v4/outputs/runs/20261027-125509_d1_frcnn_r50fpn_v4_s42
+    - outputs/sagemaker/coconut-d1-frcnn-r50fpn-v4-20261028-141546/model/runs/20261028-064343_d1_frcnn_r50fpn_v4_s43
+    - outputs/sagemaker/coconut-d1-frcnn-r50fpn-v4-20261028-142819/model/runs/20261028-073156_d1_frcnn_r50fpn_v4_s44
+    - outputs/runs/20261028-033602_d2_deepforest_finetune_v4_s42
+    - outputs/sagemaker/coconut-d2-deepforest-finetune-v4-20261028-134044/model/runs/20261028-064423_d2_deepforest_finetune_v4_s43
+    - outputs/kaggle/d2_deepforest_finetune_v4/outputs/runs/20261029-032322_d2_deepforest_finetune_v4_s44
+    - outputs/sagemaker/coconut-p-yolo26n-clahe-v4-20261028-032057/checkpoints/runs/20261027-202712_p_yolo26n_clahe_v4_s42
+    - outputs/sagemaker/coconut-p-yolo26n-sahi-v4-20261028-095751/model/runs/20261028-041946_p_yolo26n_sahi_v4_optuna_s42
+    - outputs/sagemaker/coconut-p-yolo26n-sahi-m30-v4-20261028-095753/model/runs/20261028-043837_p_yolo26n_sahi_m30_v4_optuna_s42
+    - outputs/sagemaker/coconut-p-yolo26n-sahi-m30-v4-optuna-20261028-123801/model/runs/20261028-053109_p_yolo26n_sahi_m30_v4_optuna_s43
+    - outputs/sagemaker/coconut-p-yolo26n-sahi-m30-v4-optuna-20261028-123803/model/runs/20261028-053113_p_yolo26n_sahi_m30_v4_optuna_s44
+    - outputs/kaggle/p_yolo26n_sahi_m30_v5_recipe/s42/outputs/runs/20261102-144653_p_yolo26n_sahi_m30_v5_recipe_s42
+    - outputs/kaggle/p_yolo26n_sahi_m30_v5_recipe/s43/outputs/runs/20261102-145449_p_yolo26n_sahi_m30_v5_recipe_s43
+    - outputs/kaggle/p_yolo26n_sahi_m30_v5_recipe/s44/outputs/runs/20261103-011101_p_yolo26n_sahi_m30_v5_recipe_s44
+classification:
+  positive: diseased
+  runs:
+    - outputs/kaggle/cls_convnext_tiny_richter/outputs/runs/20261028-030342_cls_convnext_tiny_richter_s0
+    - outputs/kaggle/cls_convnext_tiny_richter/outputs/runs/20261028-043514_cls_convnext_tiny_richter_s1
+    - outputs/kaggle/cls_convnext_tiny_richter/outputs/runs/20261028-053145_cls_convnext_tiny_richter_s2
+    - outputs/kaggle/cls_efficientnetv2s_richter/outputs/runs/20261028-044352_cls_efficientnetv2s_richter_s0
+    - outputs/kaggle/cls_efficientnetv2s_richter/outputs/runs/20261028-053402_cls_efficientnetv2s_richter_s1
+    - outputs/kaggle/cls_efficientnetv2s_richter/outputs/runs/20261028-062246_cls_efficientnetv2s_richter_s2
+    - outputs/sagemaker/coconut-cls-p-yolo26n-20261028-095847/model/runs/20261028-031902_cls_p_yolo26n_optuna_s0
+    - outputs/sagemaker/coconut-cls-p-yolo26n-optuna-20261028-123805/model/runs/20261028-053114_cls_p_yolo26n_optuna_s1
+    - outputs/sagemaker/coconut-cls-p-yolo26n-optuna-20261028-123805/model/runs/20261028-054809_cls_p_yolo26n_optuna_s2
