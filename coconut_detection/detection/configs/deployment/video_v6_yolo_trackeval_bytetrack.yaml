@@ -1,0 +1,6 @@
+# Same as the BoT-SORT evaluation config, tracker = ByteTrack (no camera-motion compensation in the tracker;
+# keyframes are still chosen from the pipeline's camera-motion estimate, so both trackers see the same keyframes).
+defaults: [detection/configs/deployment/video_v6_yolo_trackeval_botsort.yaml]
+out_dir: outputs/analysis/tracking_video/bytetrack
+tracker:
+  type: bytetrack

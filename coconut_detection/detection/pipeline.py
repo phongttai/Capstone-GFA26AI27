@@ -14,6 +14,7 @@ from detection.inference.fusion import fuse_predictions
 from detection.inference.predict import predict_split, save_predictions
 from detection.preprocessing import eval_gt
 from shared import tracking
+from shared.config import resolve_path
 from shared.run import mark_done, write_json
 
 
@@ -53,6 +54,19 @@ def run_detection(cfg: dict, run_dir: Path, log, wandb_run) -> dict:
         if trainer.needs_training(cfg)
         else {"skipped": "zero-shot or train.checkpoint given"}
     )
+    t = cfg.get("train") or {}
+    if (
+        t.get("session_hours")
+        and not t.get("patience")
+        and train_res.get("epochs_run", 0) < train_res.get("max_epochs", 0)
+    ):
+        # stopped by train.session_hours before the last epoch (Kaggle 12 h session): leave the run unfinished
+        # (no DONE) so `train.py --auto_resume` continues it from checkpoints/last.ckpt in the next session
+        log.info(
+            f"stopped by session_hours after {train_res['epochs_run']}/{train_res['max_epochs']} epochs; "
+            "run left unfinished, resume with --auto_resume"
+        )
+        return {"incomplete": True, "train": train_res}
     predictor = registry.model(name).load_predictor(ctx)
 
     raw, root = {}, Path(d["root"])
@@ -141,6 +155,21 @@ def run_detection(cfg: dict, run_dir: Path, log, wandb_run) -> dict:
             f"speed on {metrics['speed']['device']}: {metrics['speed']['fps']:.2f} frames/s (batch 1, full pipeline)"
         )
     write_json(run_dir / "metrics.json", metrics)
+    if cfg["eval"].get("protocol"):
+        # frozen protocol (fusion + per-source conf chosen on val, then test) scored right after prediction,
+        # same script as the local analysis; GT = the _eval COCO files of this data version
+        import subprocess
+        import sys
+
+        script = Path(__file__).resolve().parent / "scripts" / "score_protocol.py"
+        gt = Path(ctx.eval_gt["outputs"][d["val_list"]]["coco"]).parent
+        res = subprocess.run(
+            [sys.executable, str(script), "--protocol", str(resolve_path(cfg["eval"]["protocol"])), "--gt", str(gt),
+             "--runs", str(run_dir), "--label", f"{cfg['experiment']['name']}_s{cfg['experiment']['seed']}",
+             "--out", str(run_dir / "protocol")],
+            capture_output=True, text=True,
+        )
+        log.info(f"protocol scoring (exit {res.returncode}): {res.stdout.strip()[-600:]} {res.stderr.strip()[-600:]}")
     if cfg.get("visualization", {}).get("enabled", True):
         from detection.evaluation.visualize import detection_figures
 

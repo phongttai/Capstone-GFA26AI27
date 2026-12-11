@@ -61,9 +61,9 @@ def _openvino(net, ctx: RunContext):
 
 def load_predictor(ctx: RunContext) -> Predictor:
     model = build(ctx.cfg["model"], pretrained=False)
-    ckpt = ctx.given_checkpoint or str(ctx.ckpt_dir / "best.ckpt")
+    ckpt = ctx.trained_checkpoint
     model.load_state_dict(lightning_state_dict(ckpt))
-    ctx.log.info(f"faster_rcnn: using {ckpt}")
+    ctx.log.info(f"faster_rcnn: using {ckpt} (epoch {torch.load(ckpt, map_location='cpu', weights_only=False).get('epoch', -1) + 1})")
     _openvino(model, ctx)
     return with_variant(
         FasterRCNNPredictor(

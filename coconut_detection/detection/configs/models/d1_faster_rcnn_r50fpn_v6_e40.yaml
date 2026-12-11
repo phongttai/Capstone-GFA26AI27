@@ -1,0 +1,13 @@
+# Baseline FRCNN on split v6, same recipe as d1_faster_rcnn_r50fpn_v6 except the checkpoint rule (user 2026-12-08):
+# fixed 40 epochs, no early stopping, predict with last.ckpt (= epoch 40) like YOLO v6 A; weights of every epoch kept
+# (checkpoints/epoch_weights, fp16). session_hours ends a Kaggle session cleanly; the run then resumes with --auto_resume.
+defaults: [detection/configs/models/d1_faster_rcnn_r50fpn_v6.yaml]
+experiment: {name: d1_frcnn_r50fpn_v6_e40}
+train:
+  max_epochs: 40
+  patience: 0
+  checkpoint_select: last
+  save_epoch_weights: true
+  session_hours: 10.5   # stop at an epoch end within one Kaggle session (12 h); resumed by the next kernel
+eval:
+  protocol: detection/configs/evaluation/protocol_v6.yaml

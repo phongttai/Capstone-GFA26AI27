@@ -1,0 +1,9 @@
+# Tracking evaluation 2026-12-09: same detector/tracker as the app (video_v6_yolo.yaml), classifier off
+# (FPS = detect + track only), own output folder so the demo outputs are not overwritten.
+defaults: [detection/configs/deployment/video_v6_yolo.yaml]
+out_dir: outputs/analysis/tracking_video/botsort
+modes:
+  far_det:  {label: "Bay cao - detect + track", profile: far,  classify: false, detect_width: 1920}
+  near_det: {label: "Bay gan - detect + track", profile: near, classify: false, detect_width: 1920, scale_window: true}
+tracker:
+  type: botsort

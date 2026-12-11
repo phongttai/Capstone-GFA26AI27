@@ -116,6 +116,7 @@ def main() -> None:
         "--criterion", default=None, help="override the protocol's criterion (secondary analysis)"
     )
     ap.add_argument("--out", required=True)
+    ap.add_argument("--gt", default=None, help="folder with val.json/test.json; overrides the protocol's gt")
     ap.add_argument(
         "--val_only",
         action="store_true",
@@ -135,7 +136,7 @@ def main() -> None:
         for g, c in crit_of.items()
     }
     coco = {
-        sp: json.loads((Path(pr["gt"]) / f"{sp}.json").read_text(encoding="utf-8")) for sp in splits
+        sp: json.loads((Path(a.gt or pr["gt"]) / f"{sp}.json").read_text(encoding="utf-8")) for sp in splits
     }
     edge_px = pp.get("edge_touch_px")
     if edge_px is not None:

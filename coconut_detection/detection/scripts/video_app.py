@@ -12,7 +12,7 @@ enter_project()
 
 from shared.config import load_config, resolve_path  # noqa: E402
 
-CONFIG = "detection/configs/deployment/video_pipeline.yaml"
+CONFIG = "detection/configs/deployment/video_v6_yolo.yaml"
 
 
 def out_dir_for(cfg: dict, video: Path, mode: str) -> Path:
