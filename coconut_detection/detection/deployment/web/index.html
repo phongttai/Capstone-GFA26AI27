@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Phát hiện và đếm cây dừa từ ảnh UAV</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%2314b8a6'/%3E%3Cpath d='M12 20V11M12 11C9 11 6 9 5 6c3 0 6 1 7 5Zm0 0c3 0 6-2 7-5-3 0-6 1-7 5Zm0 0c-1-3-3-5-6-5 2 1 4 3 6 5Zm0 0c1-3 3-5 6-5-2 1-4 3-6 5Z' stroke='%23fff' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/app.css?v=20261208c">
+  <link rel="stylesheet" href="/static/app.css?v=20261211a">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -57,8 +57,6 @@
             <button type="button" data-v="near">Bay gần</button>
           </div>
         </div>
-        <label class="check"><input type="checkbox" id="img-classify"><span>Phân loại tán (thử nghiệm)</span></label>
-        <p class="hint warn" id="img-classify-hint" hidden>Bộ phân loại học trên ảnh lá chụp cận; nhãn trên crop tán UAV chưa được kiểm chứng.</p>
         <button class="btn primary" id="img-run" disabled><span class="spin"></span><span class="t">Đếm cây</span></button>
       </div>
 
@@ -79,9 +77,8 @@
             <input type="range" id="img-thr" min="0" max="1" step="0.01" value="0">
             <p class="hint" id="img-official"></p>
           </div>
-          <p class="hint warn" id="img-crown-note" hidden></p>
           <details class="boxes"><summary>Danh sách khung (<span id="img-nboxes">0</span>)</summary>
-            <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Điểm</th><th>Rộng × cao (px)</th><th>Nhãn tán</th></tr></thead><tbody id="img-tbody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Điểm</th><th>Rộng × cao (px)</th></tr></thead><tbody id="img-tbody"></tbody></table></div>
           </details>
         </div>
       </div>
@@ -109,11 +106,7 @@
           <span class="lbl">Chế độ</span>
           <div class="seg" id="vid-mode"></div>
         </div>
-        <div class="field row">
-          <label class="num"><span class="lbl">Xử lý 1 / n khung</span><input type="number" id="vid-every" min="1" max="100" value="1"></label>
-          <label class="check"><input type="checkbox" id="vid-realtime"><span>Chạy theo tốc độ video</span></label>
-        </div>
-        <p class="hint" id="vid-every-hint">n chỉ có tác dụng khi tắt "chạy theo tốc độ video".</p>
+        <label class="check"><input type="checkbox" id="vid-realtime"><span>Chạy theo tốc độ video</span></label>
         <div class="btns">
           <button class="btn primary" id="vid-start"><span class="spin"></span><span class="t">Bắt đầu</span></button>
           <button class="btn" id="vid-pause" disabled>Tạm dừng</button>
@@ -156,14 +149,8 @@
           <em id="leaf-name"></em>
         </label>
         <label class="check"><input type="checkbox" id="leaf-cam" checked> Grad-CAM cả lá</label>
-        <label class="check"><input type="checkbox" id="leaf-scan"> Quét cửa sổ ở độ phân giải gốc</label>
-        <div class="field row" id="leaf-scan-opts" hidden>
-          <label>Cửa sổ <input type="number" id="leaf-win" value="1024" min="256" max="4096" step="128"> px</label>
-          <label>Chồng <input type="number" id="leaf-overlap" value="0.25" min="0" max="0.75" step="0.05"></label>
-        </div>
         <button class="btn primary" id="leaf-run" disabled><span class="spin"></span><span class="t">Phân loại</span></button>
         <p class="hint">Nhãn cả lá: ảnh được đưa về hình vuông 1024 px (không giữ tỉ lệ), đúng như lúc huấn luyện. Quyết định: P(Bình thường) ≥ 0.5 → Bình thường.</p>
-        <p class="hint warn" id="leaf-scan-hint" hidden>Quét cửa sổ: mỗi ô được phân loại riêng ở độ phân giải gốc, tức là phóng to hơn lúc huấn luyện. Nhãn từng ô chưa được kiểm chứng; dùng bản đồ quét để xem vị trí đốm, không thay cho nhãn cả lá. Mỗi ô mất khoảng 0,3 s trên CPU.</p>
       </div>
       <div class="card result" id="leaf-result">
         <div class="empty" id="leaf-empty">
@@ -180,7 +167,7 @@
             </div>
             <div class="links"><a id="leaf-csv" href="#" download="leaf_results.csv" hidden>Tải CSV</a></div>
           </div>
-          <p class="hint">Grad-CAM cả lá: vùng làm mô hình chọn nhãn đã dự đoán. Bản đồ quét: vùng mô hình coi là dấu hiệu (lớp Có dấu hiệu), cùng một thang màu cho cả ảnh. Bấm vào ảnh để phóng to.</p>
+          <p class="hint">Grad-CAM cả lá: vùng làm mô hình chọn nhãn đã dự đoán. Bấm vào ảnh để phóng to.</p>
           <div id="leaf-list"></div>
         </div>
       </div>
@@ -190,10 +177,10 @@
 
 <footer>
   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
-  <p>Nhãn Bình thường / Có dấu hiệu là nhãn của dataset, không phải chẩn đoán bệnh. Phân loại tán trên ảnh UAV chưa được kiểm chứng.</p>
+  <p>Nhãn Bình thường / Có dấu hiệu là nhãn của dataset, không phải chẩn đoán bệnh. Phân loại tán trong video bay gần chưa được kiểm chứng.</p>
 </footer>
 
 <div id="toasts" aria-live="polite"></div>
-<script src="/static/app.js?v=20261208c"></script>
+<script src="/static/app.js?v=20261211a"></script>
 </body>
 </html>

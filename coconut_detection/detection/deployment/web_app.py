@@ -26,19 +26,13 @@ STREAM_MAX_SIDE, STREAM_JPEG_QUALITY, STREAM_FPS = (
     80,
     25,
 )
-CROWN_NOTE = (
-    "Phân loại tán trên ảnh UAV chưa được kiểm chứng: bộ phân loại học trên ảnh lá chụp cận, "
-    "không có nhãn thật cho crop tán."
-)
 LEAF_THR = 0.5
-SCAN_MAX_WINDOWS, SCAN_WIN_RANGE, SCAN_OVERLAP_MAX = 150, (256, 4096), 0.75
 CAM_MAX_SIDE, CAM_JPEG_QUALITY = 1280, 85
 
 
 class StartRequest(BaseModel):
     video: str
     mode: str = "far"
-    every_n: int = 1
     realtime: bool | None = None
 
 
@@ -97,7 +91,6 @@ class DemoState:
         self.pipes: dict = {}
         self.pipe_locks: dict[str, threading.Lock] = {}
         self.load_lock = threading.Lock()
-        self.crown_clf = None
         self.leaf_model, self.leaf_lock = None, threading.Lock()
         self.cam, self.cam_lock = None, threading.Lock()
         self.job: VideoJob | None = None
@@ -112,19 +105,6 @@ class DemoState:
                 self.pipes[mode] = VideoPipeline(self.cfg, mode)
                 self.pipe_locks[mode] = threading.Lock()
         return self.pipes[mode]
-
-    def crown_classifier(self, pipe):
-        if pipe.clf:
-            return pipe.clf
-        with self.load_lock:
-            if self.crown_clf is None:
-                from detection.deployment.video_pipeline import Classifier
-
-                c, dev = self.cfg["classifier"], self.cfg.get("device")
-                backend = c.get("backend", self.cfg.get("backend", "pytorch"))
-                device = "intel:cpu" if backend.startswith("openvino") and dev == "cpu" else dev
-                self.crown_clf = Classifier(c, device, backend)
-        return self.crown_clf
 
     def leaf(self):
         with self.leaf_lock:
@@ -178,12 +158,10 @@ class DemoState:
         )
         job = self.job = VideoJob(video, req.mode, out_dir)
         realtime = self.cfg["realtime"] if req.realtime is None else req.realtime
-        threading.Thread(
-            target=self._work, args=(job, max(1, req.every_n), realtime), daemon=True
-        ).start()
+        threading.Thread(target=self._work, args=(job, realtime), daemon=True).start()
         return job
 
-    def _work(self, job: VideoJob, every_n: int, realtime: bool) -> None:
+    def _work(self, job: VideoJob, realtime: bool) -> None:
         try:
             pipe = self.pipeline(job.mode)
             from detection.deployment.video_pipeline import prepare_input
@@ -195,7 +173,7 @@ class DemoState:
                 job.summary = pipe.run(
                     job.video,
                     job.out_dir,
-                    every_n,
+                    1,  # every frame
                     True,
                     job.publish,
                     job.stop_ev.is_set,
@@ -269,13 +247,10 @@ def create_web_app(
             ],
             "leaf": {"run": st.leaf_run.name, "imgsz": st.leaf_imgsz},
             "realtime_default": cfg["realtime"],
-            "every_n_default": cfg["every_n"],
         }
 
     @app.post("/api/count")
-    def count(
-        file: UploadFile = File(...), profile: str = Form("far"), classify: bool = Form(False)
-    ):
+    def count(file: UploadFile = File(...), profile: str = Form("far")):
         rgb = read_rgb(file.file.read())
         pipe = st.pipeline(profile)
         lock = st.pipe_locks[profile]
@@ -290,23 +265,6 @@ def create_web_app(
                 "profile": profile,
                 **r,
             }
-            if classify:
-                clf = st.crown_classifier(pipe)
-                boxes = np.asarray(r["boxes"], np.float64).reshape(-1, 4)
-                probs = clf.probs(rgb, boxes)
-                out["crowns"] = [
-                    {
-                        "p": None if p is None else round(p, 4),
-                        "label": None if p is None else clf.label(p),
-                        "kind": None
-                        if p is None
-                        else clf.classes[clf.pos if p >= clf.thr else 1 - clf.pos],
-                    }
-                    for p in probs
-                ]
-                out["crown_threshold"] = clf.thr
-                out["crown_positive_class"] = clf.classes[clf.pos]
-                out["crown_note"] = CROWN_NOTE
         finally:
             lock.release()
         return out
@@ -315,9 +273,6 @@ def create_web_app(
     def leaf(
         file: UploadFile = File(...),
         cam: bool = Form(True),
-        scan: bool = Form(False),
-        win: int = Form(1024),
-        overlap: float = Form(0.25),
     ):
         from classification.evaluation import gradcam
 
@@ -350,54 +305,20 @@ def create_web_app(
             "imgsz": size,
             "note": "Nhãn của dataset, không phải chẩn đoán bệnh.",
         }
-        if not (cam or scan):
+        if not cam:
             return out
-        if scan and not (
-            SCAN_WIN_RANGE[0] <= win <= SCAN_WIN_RANGE[1] and 0 <= overlap <= SCAN_OVERLAP_MAX
-        ):
-            raise HTTPException(
-                400,
-                f"Cửa sổ {SCAN_WIN_RANGE[0]}–{SCAN_WIN_RANGE[1]} px, chồng 0–{SCAN_OVERLAP_MAX}",
-            )
         with st.cam_lock:
             explainer = st.leaf_cam()
-            if cam:
-                t0 = time.perf_counter()
-                sq = np.asarray(img)
-                heat, _ = explainer(sq, label)
-                heat = heat / heat.max() if heat.max() > 0 else heat
-                heat = cv2.resize(heat, (rgb.shape[1], rgb.shape[0]))
-                out["cam"] = {
-                    "target": label,
-                    "target_vi": vi[label],
-                    "image": to_data_url(gradcam.overlay(rgb, heat)),
-                    "ms": round((time.perf_counter() - t0) * 1e3, 1),
-                }
-            if scan:
-                ws, xs, ys = gradcam.scan_grid(*rgb.shape[:2], win, overlap)
-                n = len(xs) * len(ys)
-                if n > SCAN_MAX_WINDOWS:
-                    raise HTTPException(
-                        400, f"{n} cửa sổ, vượt giới hạn {SCAN_MAX_WINDOWS}: tăng kích thước cửa sổ"
-                    )
-                t0 = time.perf_counter()
-                heat, windows = gradcam.scan(explainer, rgb, win, overlap, size, "diseased")
-                flagged = [wd for wd in windows if wd["p_healthy"] < LEAF_THR]
-                out["scan"] = {
-                    "target": "diseased",
-                    "target_vi": vi["diseased"],
-                    "win": ws,
-                    "overlap": overlap,
-                    "windows": len(windows),
-                    "flagged": len(flagged),
-                    "max_p_diseased": round(max(wd["p_diseased"] for wd in windows), 4),
-                    "image": to_data_url(gradcam.overlay(rgb, heat)),
-                    "ms": round((time.perf_counter() - t0) * 1e3, 1),
-                    "cells": [
-                        {k: round(v, 4) if isinstance(v, float) else v for k, v in wd.items()}
-                        for wd in windows
-                    ],
-                }
+            t0 = time.perf_counter()
+            heat, _ = explainer(np.asarray(img), label)
+            heat = heat / heat.max() if heat.max() > 0 else heat
+            heat = cv2.resize(heat, (rgb.shape[1], rgb.shape[0]))
+            out["cam"] = {
+                "target": label,
+                "target_vi": vi[label],
+                "image": to_data_url(gradcam.overlay(rgb, heat)),
+                "ms": round((time.perf_counter() - t0) * 1e3, 1),
+            }
         return out
 
     @app.get("/api/videos")
