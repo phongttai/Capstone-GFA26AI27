@@ -87,7 +87,6 @@ async function loadInfo() {
 const img = { file: null, bitmap: null, res: null };
 
 setupSeg("img-profile");
-$("img-classify").addEventListener("change", (e) => { $("img-classify-hint").hidden = !e.target.checked; });
 setupDrop("img-drop", "img-file", (file) => {
   if (!file.type.startsWith("image/")) return toast("Hãy chọn một tệp ảnh", true);
   img.file = file;
@@ -102,7 +101,6 @@ $("img-run").addEventListener("click", async () => {
     const fd = new FormData();
     fd.append("file", img.file);
     fd.append("profile", segValue("img-profile"));
-    fd.append("classify", $("img-classify").checked ? "true" : "false");
     const [res, bitmap] = await Promise.all([api("/api/count", { method: "POST", body: fd }), createImageBitmap(img.file)]);
     img.res = res;
     img.bitmap = bitmap;
@@ -114,11 +112,6 @@ $("img-run").addEventListener("click", async () => {
     btn.disabled = !img.file;
   }
 });
-
-function boxColor(i) {
-  const c = img.res.crowns && img.res.crowns[i];
-  return COLORS[(c && c.kind) || "none"];
-}
 
 function showImageResult() {
   const r = img.res;
@@ -132,16 +125,10 @@ function showImageResult() {
   slider.value = thr;
   $("img-official").textContent = "Số đếm chính thức của mô hình dùng ngưỡng " + thr + " → " + r.count +
     " cây. Thanh trượt chỉ lọc khung hiển thị ở phía trình duyệt.";
-  const note = $("img-crown-note");
-  note.hidden = !r.crowns;
-  note.textContent = r.crown_note || "";
   $("img-nboxes").textContent = r.boxes.length;
-  $("img-tbody").innerHTML = r.boxes.map((b, i) => {
-    const c = r.crowns && r.crowns[i];
-    const lab = c && c.label ? c.label + " · P(bình thường) " + c.p.toFixed(2) : "-";
-    return "<tr><td>" + (i + 1) + "</td><td>" + r.scores[i].toFixed(3) + "</td><td>" +
-      Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1]) + "</td><td>" + lab + "</td></tr>";
-  }).join("");
+  $("img-tbody").innerHTML = r.boxes.map((b, i) =>
+    "<tr><td>" + (i + 1) + "</td><td>" + r.scores[i].toFixed(3) + "</td><td>" +
+      Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1]) + "</td></tr>").join("");
   $("img-count").textContent = "0";
   drawBoxes(true);
 }
@@ -159,7 +146,7 @@ function drawBoxes(animate) {
   r.boxes.forEach((b, i) => {
     if (r.scores[i] < thr) return;
     n++;
-    ctx.strokeStyle = boxColor(i);
+    ctx.strokeStyle = COLORS.none;
     ctx.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
   });
   if (animate) animateNumber($("img-count"), n);
@@ -182,17 +169,8 @@ function buildVideoModes() {
     seg.appendChild(b);
   });
   $("vid-realtime").checked = INFO.realtime_default;
-  $("vid-every").value = INFO.every_n_default;
-  syncRealtime();
 }
 setupSeg("vid-mode");
-
-function syncRealtime() {
-  const rt = $("vid-realtime").checked;
-  $("vid-every").disabled = rt;
-  $("vid-every-hint").style.opacity = rt ? 1 : 0.6;
-}
-$("vid-realtime").addEventListener("change", syncRealtime);
 
 async function loadVideos(selectName) {
   try {
@@ -232,8 +210,7 @@ $("vid-start").addEventListener("click", async () => {
     await api("/api/video/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        video, mode: segValue("vid-mode"), every_n: parseInt($("vid-every").value, 10) || 1,
-        realtime: $("vid-realtime").checked,
+        video, mode: segValue("vid-mode"), realtime: $("vid-realtime").checked,
       }),
     });
     $("vid-summary").hidden = true;
@@ -339,11 +316,6 @@ setupDrop("leaf-drop", "leaf-file", (files) => {
   $("leaf-run").disabled = false;
 }, true);
 
-$("leaf-scan").addEventListener("change", () => {
-  $("leaf-scan-opts").hidden = !$("leaf-scan").checked;
-  $("leaf-scan-hint").hidden = !$("leaf-scan").checked;
-});
-
 function leafFigure(src, caption) {
   return '<figure class="leaf-fig"><img src="' + src + '" alt="' + esc(caption) + '" loading="lazy"><figcaption>' + esc(caption) + "</figcaption></figure>";
 }
@@ -358,25 +330,21 @@ function leafCard(file, r) {
   const d = r.data;
   let figs = leafFigure(URL.createObjectURL(file), "Ảnh gốc " + d.width + "×" + d.height);
   if (d.cam) figs += leafFigure(d.cam.image, "Grad-CAM cả lá → " + d.cam.target_vi);
-  if (d.scan) figs += leafFigure(d.scan.image, "Quét " + d.scan.windows + " ô " + d.scan.win + " px → " + d.scan.target_vi);
-  const scan = d.scan
-    ? '<p class="hint">Quét: ' + d.scan.flagged + "/" + d.scan.windows + " ô bị gọi Có dấu hiệu · P(Có dấu hiệu) lớn nhất " + pct(d.scan.max_p_diseased) + " · " + (d.scan.ms / 1000).toFixed(1) + " s</p>"
-    : "";
   el.innerHTML =
     '<div class="leaf-row"><b>' + esc(file.name) + '</b><span class="badge ' + (d.label === "healthy" ? "good" : "warn") + '">' + esc(d.label_vi) + "</span>" +
     '<span class="ms">P(Bình thường) ' + pct(d.p_healthy) + " · " + d.ms + " ms</span></div>" +
     '<div class="mini-bar" title="Xanh = P(Bình thường), vạch trắng = ngưỡng 0.5"><div style="width:' + d.p_healthy * 100 + '%"></div><i></i></div>' +
-    scan + '<div class="leaf-figs">' + figs + "</div>";
+    '<div class="leaf-figs">' + figs + "</div>";
   el.querySelectorAll(".leaf-fig img").forEach((img) => img.addEventListener("click", () => img.closest(".leaf-fig").classList.toggle("zoom")));
   return el;
 }
 
 function leafCsv() {
-  const head = ["file", "width", "height", "label", "p_healthy", "p_diseased", "threshold", "scan_win", "scan_windows", "scan_flagged", "scan_max_p_diseased", "error"];
+  const head = ["file", "width", "height", "label", "p_healthy", "p_diseased", "threshold", "error"];
   const cell = (v) => (v === undefined || v === null ? "" : '"' + String(v).replace(/"/g, '""') + '"');
   const lines = [head.join(",")].concat(leaf.rows.map((r) => {
-    const d = r.data || {}, s = d.scan || {};
-    return [r.name, d.width, d.height, d.label, d.p_healthy, d.p_diseased, d.threshold, s.win, s.windows, s.flagged, s.max_p_diseased, r.error].map(cell).join(",");
+    const d = r.data || {};
+    return [r.name, d.width, d.height, d.label, d.p_healthy, d.p_diseased, d.threshold, r.error].map(cell).join(",");
   }));
   if (leaf.csvUrl) URL.revokeObjectURL(leaf.csvUrl);
   leaf.csvUrl = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv" }));
@@ -386,7 +354,6 @@ function leafCsv() {
 
 $("leaf-run").addEventListener("click", async () => {
   const btn = $("leaf-run"), files = leaf.files.slice();
-  const scan = $("leaf-scan").checked;
   setBusy(btn, true);
   leaf.rows = [];
   $("leaf-list").innerHTML = "";
@@ -405,11 +372,6 @@ $("leaf-run").addEventListener("click", async () => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("cam", $("leaf-cam").checked);
-    fd.append("scan", scan);
-    if (scan) {
-      fd.append("win", $("leaf-win").value);
-      fd.append("overlap", $("leaf-overlap").value);
-    }
     let r;
     try {
       r = { ok: true, name: file.name, data: await api("/api/leaf", { method: "POST", body: fd }) };
