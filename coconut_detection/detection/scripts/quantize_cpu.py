@@ -121,14 +121,19 @@ def bench(labels: list[str], c: dict, log) -> None:
 
     root = Path(c["image_root"])
     imgs = gt_images(resolve_path(c["gt"]) / "val.json")
-    pick = {
-        "thai_lan": [i for i in imgs if "thai_lan" in Path(i.rel_path).parts][
-            : c["bench"]["frames"]["thai_lan"]
-        ],
-        "youtube": [i for i in imgs if "thai_lan" not in Path(i.rel_path).parts][
-            : c["bench"]["frames"]["youtube"]
-        ],
-    }
+    if "groups" in c["bench"]:  # one row per source folder; val + test frames (speed only, nothing is chosen)
+        imgs += gt_images(resolve_path(c["gt"]) / "test.json")
+        n = c["bench"]["frames_per_group"]
+        pick = {g: [i for i in imgs if g in Path(i.rel_path).parts][:n] for g in c["bench"]["groups"]}
+    else:
+        pick = {
+            "thai_lan": [i for i in imgs if "thai_lan" in Path(i.rel_path).parts][
+                : c["bench"]["frames"]["thai_lan"]
+            ],
+            "youtube": [i for i in imgs if "thai_lan" not in Path(i.rel_path).parts][
+                : c["bench"]["frames"]["youtube"]
+            ],
+        }
     frames = {
         k: [(Path(i.rel_path).parts[-2], read_rgb(root / i.rel_path)) for i in v]
         for k, v in pick.items()

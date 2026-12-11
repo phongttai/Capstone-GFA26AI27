@@ -17,3 +17,7 @@ __pycache__/
 .ruff_cache/
 node_modules/
 coconut_detection/tools/report_docx/det_runs.json
+
+# local build artefacts / IDE
+*.tar
+.idea/

@@ -34,6 +34,12 @@ tracker:
   appearance_thresh: 0.8
   with_reid: false
   min_track_frames: 2
+  # user 2026-12-08: a tree leaving the frame before the next keyframe is seen once only; count it anyway if
+  # its box touches the edge (<= edge_px), side >= min_size_ratio x median side of that keyframe, score >= min_score.
+  # Values chosen without video ground truth (not validated).
+  # require_edge false (user 2026-12-08): every track seen once counts (e.g. trees entering at the last keyframe),
+  # only small / low-score single sightings are left out.
+  edge_single: {edge_px: 8, min_size_ratio: 0.5, min_score: 0.7, require_edge: false}
 
 keyframes:
   max_shift: 0.5
@@ -45,4 +51,8 @@ openvino_threads: {detector: 4, classifier: 2}
 realtime_threads: {decode: 2, opencv: 2}
 every_n: 1
 save_max_side: 1920
+# 2026-12-08: videos larger than this are re-encoded once to a cached copy (H.264, source untouched) before the
+# run; detection already works at detect_width 1920, so only decoding/motion/drawing get cheaper. null = off.
+input_max_side: 1920
+input_cache_dir: outputs/deploy/video_input_cache
 save_video: true

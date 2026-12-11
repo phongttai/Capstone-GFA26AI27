@@ -9,6 +9,7 @@ CONFIG = "__CONFIG__"
 OVERRIDES = __OVERRIDES__  # noqa: F821 (filled in by cloud/scripts/kaggle_kernel.py)
 SEEDS = __SEEDS__  # noqa: F821 (list of seeds run one after the other, or None = the config's seed)
 DATASETS = __DATASETS__    # noqa: F821 {"code": slug, "uav": slug, "leaf": slug}
+RESUME_FROM = __RESUME_FROM__  # noqa: F821 slug of an attached earlier kernel whose outputs/runs hold an unfinished run
 
 INPUT, WORK, TMP = Path("/kaggle/input"), Path("/kaggle/working"), Path("/tmp/coconut")
 
@@ -55,8 +56,16 @@ def main() -> None:
         if src:
             env[var] = str(materialize(src, TMP / key, needed))
     print(f"code={code} uav={env.get('COCONUT_UAV_ROOT')} leaf={env.get('COCONUT_LEAF_ROOT')}", flush=True)
+    if RESUME_FROM:
+        # previous session's output (stopped by train.max_time): copy its runs so --auto_resume continues them
+        src = next((p for p in INPUT.rglob("runs") if p.is_dir() and p.parent.name == "outputs"
+                    and RESUME_FROM in p.as_posix()), None)
+        if src is None:
+            raise FileNotFoundError(f"no outputs/runs in the attached kernel {RESUME_FROM}")
+        shutil.copytree(src, WORK / "outputs" / "runs", dirs_exist_ok=True)
+        print(f"resuming runs from {src}: {sorted(p.name for p in src.iterdir())}", flush=True)
     cmd = [sys.executable, f"{CONFIG.split('/')[0]}/scripts/train.py", "--config", CONFIG,
-           *(["--seeds", *map(str, SEEDS)] if SEEDS else []), "--set", "tracking.wandb.mode=offline", *OVERRIDES]
+           *(["--seeds", *map(str, SEEDS)] if SEEDS else []), "--auto_resume", "--set", "tracking.wandb.mode=offline", *OVERRIDES]
     subprocess.run(cmd, check=True, cwd=code, env=env)
 
 

@@ -150,12 +150,16 @@ def build_tiles(cfg: dict, base: Path, out: Path, t: dict | list, log, force: bo
         (cfg.get("preprocess") or {}).get("resize"),
         bool((cfg.get("preprocess") or {}).get("tile_val")),
     )
+    # baselines (FRCNN / DeepForest): repeat = extra hardlinked copies with new names (a DeepForest csv would merge
+    # duplicate rows of one file); YOLO repeats through its list file instead (preprocessing/yolo26.py, key repeat)
+    rep = (cfg.get("preprocess") or {}).get("repeat_copies")
     sig = {
         "step": "tiles",
         "base_root": base.as_posix(),
         "tiles": t,
         "resize": rs,
         "tile_val": tile_val,
+        **({"repeat_copies": rep} if rep else {}),
     }
     if cached(out, sig, force):
         return out
@@ -163,7 +167,22 @@ def build_tiles(cfg: dict, base: Path, out: Path, t: dict | list, log, force: bo
     resize_groups = set((rs or {}).get("groups", []))
     lists = {f.name: read_list(base, f.name) for f in base.glob("*.txt")}
 
+    rep_groups, rep_times = set((rep or {}).get("groups", [])), int((rep or {}).get("times", 1))
+
     def one(rel: str) -> list[str]:
+        entries = one_entries(rel)
+        if Path(rel).parts[1] != "train" or group_of(rel) not in rep_groups or rep_times < 2:
+            return entries
+        out_e = list(entries)
+        for r in range(1, rep_times):
+            for e in entries:
+                new = Path(e).with_name(f"{Path(e).stem}_rep{r}{Path(e).suffix}").as_posix()
+                _link(out / e, out / new)
+                _link(label_path(out, e), label_path(out, new))
+                out_e.append(new)
+        return out_e
+
+    def one_entries(rel: str) -> list[str]:
         g, d, train = group_of(rel), Path(rel).parent, Path(rel).parts[1] == "train"
         tiles = []
         if train and g in spec_of:

@@ -69,6 +69,7 @@ def write_kernel_metadata(
     dataset_sources: list[str],
     enable_gpu: bool = True,
     enable_internet: bool = True,
+    kernel_sources: list[str] | None = None,
 ) -> Path:
     meta = {
         "id": kernel_id,
@@ -82,7 +83,7 @@ def write_kernel_metadata(
         "enable_internet": str(enable_internet).lower(),
         "dataset_sources": dataset_sources,
         "competition_sources": [],
-        "kernel_sources": [],
+        "kernel_sources": kernel_sources or [],
         "model_sources": [],
     }
     p = folder / "kernel-metadata.json"

@@ -9,8 +9,8 @@ Mỗi mô hình có đúng ba phần riêng, nối với nhau qua `registry.py`:
 | Vai trò | Mô hình | Chuẩn bị dữ liệu | Mô hình + nạp checkpoint | Train | Config chính (v6) |
 |---|---|---|---|---|---|
 | Đề xuất | YOLO26n (Ultralytics) | `preprocessing/yolo26.py` | `models/yolo26.py` | `training/yolo26.py` | `configs/models/p_yolo26n_v6_A.yaml` |
-| Baseline | Faster R-CNN R50-FPN (torchvision) | `preprocessing/faster_rcnn.py` | `models/faster_rcnn.py` | `training/faster_rcnn.py` | `configs/models/d1_faster_rcnn_r50fpn_v6.yaml` |
-| Baseline | DeepForest (RetinaNet) | `preprocessing/deepforest.py` | `models/deepforest.py` | `training/deepforest.py` | `configs/models/d2_deepforest_finetune_v6.yaml` |
+| Baseline | Faster R-CNN R50-FPN (torchvision) | `preprocessing/faster_rcnn.py` | `models/faster_rcnn.py` | `training/faster_rcnn.py` | `configs/models/d1_faster_rcnn_r50fpn_v6_yoloprep_e40.yaml` (bảng chính; bản gốc dừng sớm: `d1_faster_rcnn_r50fpn_v6.yaml`) |
+| Baseline | DeepForest (RetinaNet) | `preprocessing/deepforest.py` | `models/deepforest.py` | `training/deepforest.py` | `configs/models/d2_deepforest_finetune_v6_yoloprep_e40.yaml` (bảng chính; bản gốc dừng sớm: `d2_deepforest_finetune_v6.yaml`) |
 
 Muốn sửa một mô hình thì chỉ mở ba file trên hàng của nó; các mô hình khác không bị ảnh hưởng.
 

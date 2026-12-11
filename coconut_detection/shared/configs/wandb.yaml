@@ -1,6 +1,6 @@
 tracking:
   wandb:
-    enabled: true
+    enabled: false
     project: coconut-uav
     entity: null
     mode: online

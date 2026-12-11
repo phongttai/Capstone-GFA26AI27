@@ -4,7 +4,7 @@ from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 
 from detection.context import RunContext
 from detection.models.deepforest import build, config_args
-from shared.tracking import lightning_logger
+from shared.lightning import epoch_callbacks, loggers
 
 
 def needs_training(cfg: dict) -> bool:
@@ -36,16 +36,15 @@ def train(ctx: RunContext) -> dict:
     )
     model = build(m, args)
     monitor = t.get("monitor", "val_loss")
-    ckpt = ModelCheckpoint(
-        dirpath=str(ctx.ckpt_dir), filename="best", monitor=monitor, mode="min", save_last=True
-    )
-    callbacks = [ckpt] + (
+    # best (monitored) + last.ckpt every epoch: with save_last=True Lightning only wrote last when best improved
+    ckpt = ModelCheckpoint(dirpath=str(ctx.ckpt_dir), filename="best", monitor=monitor, mode="min")
+    callbacks = [ckpt, *epoch_callbacks(t, ctx.ckpt_dir)] + (
         [EarlyStopping(monitor=monitor, mode="min", patience=t["patience"])]
         if t.get("patience")
         else []
     )
     model.create_trainer(
-        logger=lightning_logger(ctx.wandb_run) or None,
+        logger=loggers(ctx.wandb_run, ctx.ckpt_dir),
         callbacks=callbacks,
         max_epochs=t["max_epochs"],
         max_time=t.get("max_time"),
@@ -61,4 +60,6 @@ def train(ctx: RunContext) -> dict:
         "best_checkpoint": ckpt.best_model_path,
         "monitor": monitor,
         "best_score": float(ckpt.best_model_score) if ckpt.best_model_score is not None else None,
+        "epochs_run": model.trainer.current_epoch,
+        "max_epochs": model.trainer.max_epochs,
     }
