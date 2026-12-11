@@ -1,0 +1,14 @@
+# Pilot (user 2026-12-08, 1 seed): the baseline with YOLO26 v6 preprocessing instead of its own -
+# CLAHE (clip 2.0, grid 8) on train and inference, the same tiles as p_yolo26n_v6_base (thai_lan cut 2048 -> 1024
+# overlap 0.4; YouTube 640 overlap 0.3, EEE 0.5), Images_4 resized to 1024 untiled, YouTube train x2.
+# Model, optimiser, augmentation and input size stay the baseline's own; 40 epochs, last.ckpt, as d1_faster_rcnn_r50fpn_v6_e40.
+defaults: [detection/configs/models/d1_faster_rcnn_r50fpn_v6_e40.yaml]
+experiment: {name: d1_frcnn_r50fpn_v6_yoloprep_e40}
+data: {variant: clahe}
+preprocess:
+  tiles:
+    - {size: 1024, cut: 2048, overlap: 0.4, min_area_ratio: 0.3, groups: [thai_lan]}
+    - {size: 640, overlap: 0.3, min_area_ratio: 0.5, groups: [Images_BBB, Images_CCC, Images_AAA]}
+    - {size: 640, overlap: 0.5, min_area_ratio: 0.5, groups: [Images_EEE]}
+  resize: {groups: [Images_4], max_side: 1024}
+  repeat_copies: {groups: [Images_4, Images_BBB, Images_CCC, Images_EEE], times: 2}

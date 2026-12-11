@@ -70,10 +70,11 @@ def load_predictor(ctx: RunContext) -> Predictor:
     if m["mode"] == "zero_shot" and not ctx.given_checkpoint:
         model = build(m, config_args(m, str(ctx.run_dir / "lightning")))
     else:
-        path = ctx.given_checkpoint or str(ctx.ckpt_dir / "best.ckpt")
+        path = ctx.trained_checkpoint
         import torch
 
-        c = torch.load(path, map_location="cpu", weights_only=False)["hyper_parameters"]["config"]
+        raw = torch.load(path, map_location="cpu", weights_only=False)
+        c = raw["hyper_parameters"]["config"]
         c = {
             **c,
             "log_root": str(ctx.run_dir / "lightning"),
@@ -81,7 +82,7 @@ def load_predictor(ctx: RunContext) -> Predictor:
             "validation": {**c["validation"], "csv_file": None},
         }
         model = main.deepforest.load_from_checkpoint(path, config=c)
-        ctx.log.info(f"deepforest: using {path}")
+        ctx.log.info(f"deepforest: using {path} (epoch {raw.get('epoch', -1) + 1})")
     iou = m.get("internal_nms_iou", 0.7)
     model.config.score_thresh, model.config.nms_thresh = 0.0, iou
     model.model.score_thresh, model.model.nms_thresh = 0.0, iou

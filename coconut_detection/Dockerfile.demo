@@ -1,0 +1,13 @@
+# syntax=docker/dockerfile:1.7
+# Self-contained demo image: the code image (Dockerfile) + the two demo models + the Pexels demo videos,
+# so another machine needs only `docker load` + `docker run -p 8000:8000 coconut-demo-full`.
+# Build (from coconut_detection/, after `docker build -t coconut-demo .`):
+#   docker build -f Dockerfile.demo --build-context demo=outputs/_staging/docker_demo_ctx -t coconut-demo-full .
+# The `demo` context holds only: outputs/<detector run>/{config.yaml, ultralytics/args.yaml,
+#   ultralytics/weights/last.pt, last_int8_openvino_model/} (same for the leaf classifier run) and videos/*.mp4.
+FROM coconut-demo
+USER root
+COPY --from=demo --chown=app:app outputs/ /app/outputs/
+COPY --from=demo --chown=app:app videos/ /data/videos/
+RUN chown app:app /data /data/videos
+USER app

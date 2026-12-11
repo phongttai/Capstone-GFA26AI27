@@ -9,7 +9,7 @@ enter_project()
 
 from shared.config import resolve_path  # noqa: E402
 
-CONFIG = "detection/configs/deployment/video_pipeline.yaml"
+CONFIG = "detection/configs/deployment/video_v6_yolo.yaml"
 LEAF_RUN = (
     "outputs/kaggle/cls_p_yolo26n_v4_r1024_1st_noes_lr001/outputs/runs/"
     "20261128-145725_cls_p_yolo26n_v4_r1024_1st_noes_lr001_s0"
@@ -42,7 +42,7 @@ def main() -> None:
     videos = resolve_path(a.videos)
     videos.mkdir(parents=True, exist_ok=True)
     app = create_web_app(a.config, videos, a.leaf_run, a.leaf_imgsz)
-    print(f"Mở http://{a.host}:{a.port}")
+    print(f"Mở http://localhost:{a.port}")
     uvicorn.run(app, host=a.host, port=a.port)
 
 

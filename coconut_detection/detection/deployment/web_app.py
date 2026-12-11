@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import json
 import shutil
@@ -29,6 +30,9 @@ CROWN_NOTE = (
     "Phân loại tán trên ảnh UAV chưa được kiểm chứng: bộ phân loại học trên ảnh lá chụp cận, "
     "không có nhãn thật cho crop tán."
 )
+LEAF_THR = 0.5
+SCAN_MAX_WINDOWS, SCAN_WIN_RANGE, SCAN_OVERLAP_MAX = 150, (256, 4096), 0.75
+CAM_MAX_SIDE, CAM_JPEG_QUALITY = 1280, 85
 
 
 class StartRequest(BaseModel):
@@ -36,6 +40,18 @@ class StartRequest(BaseModel):
     mode: str = "far"
     every_n: int = 1
     realtime: bool | None = None
+
+
+def to_data_url(rgb: np.ndarray, max_side: int = CAM_MAX_SIDE) -> str:
+    f = max_side / max(rgb.shape[:2])
+    if f < 1:
+        rgb = cv2.resize(rgb, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(
+        ".jpg", np.ascontiguousarray(rgb[:, :, ::-1]), [cv2.IMWRITE_JPEG_QUALITY, CAM_JPEG_QUALITY]
+    )
+    if not ok:
+        raise HTTPException(500, "Không mã hóa được ảnh kết quả")
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()
 
 
 def read_rgb(data: bytes) -> np.ndarray:
@@ -46,15 +62,12 @@ def read_rgb(data: bytes) -> np.ndarray:
 
 
 class VideoJob:
-
     def __init__(self, video: Path, mode: str, out_dir: Path):
         self.id = time.time()
         self.video, self.mode, self.out_dir = video, mode, out_dir
         self.phase, self.error, self.summary, self.stats = "loading", None, None, {}
         self.stop_ev, self.pause_ev = threading.Event(), threading.Event()
-        self.frame: np.ndarray | None = (
-            None
-        )
+        self.frame: np.ndarray | None = None
         self.frame_no = 0
         self.lock = threading.Lock()
 
@@ -74,7 +87,6 @@ class VideoJob:
 
 
 class DemoState:
-
     def __init__(
         self, cfg_path: str | Path, videos_dir: str | Path, leaf_run: str | Path, leaf_imgsz: int
     ):
@@ -83,12 +95,11 @@ class DemoState:
         (self.videos_dir / "uploads").mkdir(parents=True, exist_ok=True)
         self.leaf_run, self.leaf_imgsz = resolve_path(leaf_run), int(leaf_imgsz)
         self.pipes: dict = {}
-        self.pipe_locks: dict[
-            str, threading.Lock
-        ] = {}
+        self.pipe_locks: dict[str, threading.Lock] = {}
         self.load_lock = threading.Lock()
         self.crown_clf = None
         self.leaf_model, self.leaf_lock = None, threading.Lock()
+        self.cam, self.cam_lock = None, threading.Lock()
         self.job: VideoJob | None = None
 
     def pipeline(self, mode: str):
@@ -127,9 +138,22 @@ class DemoState:
                     raise HTTPException(500, f"Không thấy trọng số lá: {weights}")
                 backend = self.cfg["classifier"].get("backend", self.cfg.get("backend", "pytorch"))
                 dev = self.cfg.get("device")
-                self.leaf_device = "intel:cpu" if backend.startswith("openvino") and dev == "cpu" else dev
+                self.leaf_device = (
+                    "intel:cpu" if backend.startswith("openvino") and dev == "cpu" else dev
+                )
                 self.leaf_model = YOLO(str(weights_for(weights, backend)), task="classify")
         return self.leaf_model
+
+    def leaf_cam(self):
+        """PyTorch copy of the leaf weights: Grad-CAM needs gradients, OpenVINO has none."""
+        if self.cam is None:
+            from classification.evaluation.gradcam import YoloClsGradCAM
+
+            weights = self.leaf_run / "ultralytics" / "weights" / "last.pt"
+            if not weights.is_file():
+                raise HTTPException(500, f"Không thấy trọng số lá: {weights}")
+            self.cam = YoloClsGradCAM(weights)
+        return self.cam
 
     def list_videos(self) -> list[str]:
         files = list(self.videos_dir.glob("*.mp4")) + list(
@@ -162,6 +186,10 @@ class DemoState:
     def _work(self, job: VideoJob, every_n: int, realtime: bool) -> None:
         try:
             pipe = self.pipeline(job.mode)
+            from detection.deployment.video_pipeline import prepare_input
+
+            job.phase = "preparing"
+            prepare_input(job.video, self.cfg)  # first run of a 4K video: cached Full HD copy
             with self.pipe_locks[job.mode]:
                 job.phase = "running"
                 job.summary = pipe.run(
@@ -207,6 +235,14 @@ def create_web_app(
     st = DemoState(cfg_path, videos_dir, leaf_run, leaf_imgsz)
     app = FastAPI(title="Coconut palm demo", version="0.1")
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+    @app.middleware("http")
+    async def no_stale_page(request, call_next):
+        # the browser must re-check the page and app.js after a code change (a cached old app.js stopped polling)
+        resp = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static"):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     @app.get("/")
     def index():
@@ -276,14 +312,18 @@ def create_web_app(
         return out
 
     @app.post("/api/leaf")
-    def leaf(file: UploadFile = File(...)):
-        data = file.file.read()
-        try:
-            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
-        except Exception as e:  # noqa: BLE001
-            raise HTTPException(400, f"Không đọc được ảnh: {e}") from e
+    def leaf(
+        file: UploadFile = File(...),
+        cam: bool = Form(True),
+        scan: bool = Form(False),
+        win: int = Form(1024),
+        overlap: float = Form(0.25),
+    ):
+        from classification.evaluation import gradcam
+
+        rgb = read_rgb(file.file.read())
         size = st.leaf_imgsz
-        img = img.resize((size, size), Image.BILINEAR)
+        img = Image.fromarray(rgb).resize((size, size), Image.BILINEAR)
         model = st.leaf()
         t0 = time.perf_counter()
         with st.leaf_lock:
@@ -291,20 +331,74 @@ def create_web_app(
         ms = (time.perf_counter() - t0) * 1e3
         probs = {res.names[i]: float(p) for i, p in enumerate(res.probs.data.cpu().numpy())}
         p_healthy = probs["healthy"]
-        healthy = p_healthy >= 0.5
+        healthy = p_healthy >= LEAF_THR
+        label = "healthy" if healthy else "diseased"
         names = st.cfg["classifier"].get("display", {})
-        return {
+        vi = {
+            k: names.get(k, d) for k, d in (("healthy", "Bình thường"), ("diseased", "Có dấu hiệu"))
+        }
+        out = {
+            "file": file.filename,
+            "width": rgb.shape[1],
+            "height": rgb.shape[0],
             "p_healthy": round(p_healthy, 4),
             "p_diseased": round(probs["diseased"], 4),
-            "threshold": 0.5,
-            "label": "healthy" if healthy else "diseased",
-            "label_vi": names.get("healthy", "Bình thường")
-            if healthy
-            else names.get("diseased", "Có dấu hiệu"),
+            "threshold": LEAF_THR,
+            "label": label,
+            "label_vi": vi[label],
             "ms": round(ms, 1),
             "imgsz": size,
             "note": "Nhãn của dataset, không phải chẩn đoán bệnh.",
         }
+        if not (cam or scan):
+            return out
+        if scan and not (
+            SCAN_WIN_RANGE[0] <= win <= SCAN_WIN_RANGE[1] and 0 <= overlap <= SCAN_OVERLAP_MAX
+        ):
+            raise HTTPException(
+                400,
+                f"Cửa sổ {SCAN_WIN_RANGE[0]}–{SCAN_WIN_RANGE[1]} px, chồng 0–{SCAN_OVERLAP_MAX}",
+            )
+        with st.cam_lock:
+            explainer = st.leaf_cam()
+            if cam:
+                t0 = time.perf_counter()
+                sq = np.asarray(img)
+                heat, _ = explainer(sq, label)
+                heat = heat / heat.max() if heat.max() > 0 else heat
+                heat = cv2.resize(heat, (rgb.shape[1], rgb.shape[0]))
+                out["cam"] = {
+                    "target": label,
+                    "target_vi": vi[label],
+                    "image": to_data_url(gradcam.overlay(rgb, heat)),
+                    "ms": round((time.perf_counter() - t0) * 1e3, 1),
+                }
+            if scan:
+                ws, xs, ys = gradcam.scan_grid(*rgb.shape[:2], win, overlap)
+                n = len(xs) * len(ys)
+                if n > SCAN_MAX_WINDOWS:
+                    raise HTTPException(
+                        400, f"{n} cửa sổ, vượt giới hạn {SCAN_MAX_WINDOWS}: tăng kích thước cửa sổ"
+                    )
+                t0 = time.perf_counter()
+                heat, windows = gradcam.scan(explainer, rgb, win, overlap, size, "diseased")
+                flagged = [wd for wd in windows if wd["p_healthy"] < LEAF_THR]
+                out["scan"] = {
+                    "target": "diseased",
+                    "target_vi": vi["diseased"],
+                    "win": ws,
+                    "overlap": overlap,
+                    "windows": len(windows),
+                    "flagged": len(flagged),
+                    "max_p_diseased": round(max(wd["p_diseased"] for wd in windows), 4),
+                    "image": to_data_url(gradcam.overlay(rgb, heat)),
+                    "ms": round((time.perf_counter() - t0) * 1e3, 1),
+                    "cells": [
+                        {k: round(v, 4) if isinstance(v, float) else v for k, v in wd.items()}
+                        for wd in windows
+                    ],
+                }
+        return out
 
     @app.get("/api/videos")
     def videos():

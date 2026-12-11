@@ -43,12 +43,13 @@ function animateNumber(el, to, ms = 700) {
   requestAnimationFrame(step);
 }
 
-function setupDrop(dropId, inputId, onFile) {
+function setupDrop(dropId, inputId, onFile, multi = false) {
   const drop = $(dropId), input = $(inputId);
+  const pick = (files) => onFile(multi ? Array.from(files) : files[0]);
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]); });
-  input.addEventListener("change", () => { if (input.files.length) onFile(input.files[0]); input.value = ""; });
+  drop.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) pick(e.dataTransfer.files); });
+  input.addEventListener("change", () => { if (input.files.length) pick(input.files); input.value = ""; });
 }
 
 function setupSeg(id, onChange) {
@@ -238,6 +239,8 @@ $("vid-start").addEventListener("click", async () => {
     $("vid-summary").hidden = true;
     $("vs-labels").innerHTML = "";
     $("vid-bar").style.width = "0";
+    // clear the previous video's numbers so the panel visibly counts up from 0
+    $("vs-frame").textContent = "- / -"; $("vs-trees").textContent = "0"; $("vs-fps").textContent = "-"; $("vs-kf").textContent = "0";
     attachStream();
     startPolling();
   } catch (e) {
@@ -264,13 +267,13 @@ function startPolling() {
   poll();
 }
 
-const STATE_TEXT = { loading: "Đang nạp mô hình...", running: "Đang chạy", paused: "Tạm dừng", done: "Hoàn tất", error: "Lỗi" };
+const STATE_TEXT = { loading: "Đang nạp mô hình...", preparing: "Đang thu video về Full HD (chỉ lần đầu)...", running: "Đang chạy", paused: "Tạm dừng", done: "Hoàn tất", error: "Lỗi" };
 
 async function poll() {
   let s;
   try { s = await api("/api/video/status"); } catch (e) { return; }
   renderVideo(s);
-  const active = ["loading", "running", "paused"].includes(s.state);
+  const active = !["idle", "done", "error"].includes(s.state);  // keep polling through any working state
   if (!active && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   if (active && !pollTimer) pollTimer = setInterval(poll, 500);
   if (active && !streamOn) attachStream();
@@ -278,7 +281,7 @@ async function poll() {
 }
 
 function renderVideo(s) {
-  const active = ["loading", "running", "paused"].includes(s.state);
+  const active = !["idle", "done", "error"].includes(s.state);  // keep polling through any working state
   setBusy($("vid-start"), active);
   $("vid-pause").disabled = s.state !== "running";
   $("vid-resume").disabled = s.state !== "paused";
@@ -286,7 +289,7 @@ function renderVideo(s) {
   const badge = $("vid-state");
   badge.hidden = s.state === "idle";
   badge.textContent = (STATE_TEXT[s.state] || s.state) + (s.stopping ? " · đang dừng" : "");
-  badge.className = "badge live-badge " + (s.state === "done" ? "good" : s.state === "paused" || s.state === "loading" ? "warn" : "");
+  badge.className = "badge live-badge " + (s.state === "done" ? "good" : s.state === "paused" || s.state === "loading" || s.state === "preparing" ? "warn" : "");
   $("vid-msg").textContent = s.state === "error" ? "Lỗi: " + s.error : "Chọn video và bấm Bắt đầu";
   if (s.state === "error" && lastState !== "error") toast("Video lỗi: " + s.error, true);
 
@@ -323,40 +326,106 @@ function renderSummary(s) {
   box.hidden = false;
 }
 
-const leaf = { file: null };
+const leaf = { files: [], rows: [], csvUrl: null };
+const pct = (p) => (p * 100).toFixed(1) + "%";
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-setupDrop("leaf-drop", "leaf-file", (file) => {
-  if (!file.type.startsWith("image/")) return toast("Hãy chọn một tệp ảnh", true);
-  leaf.file = file;
-  $("leaf-name").textContent = file.name;
-  $("leaf-img").src = URL.createObjectURL(file);
-  $("leaf-preview").hidden = false;
+setupDrop("leaf-drop", "leaf-file", (files) => {
+  files = files.filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return toast("Hãy chọn tệp ảnh", true);
+  leaf.files = files;
+  $("leaf-name").textContent = files.length === 1 ? files[0].name : files.length + " ảnh";
+  $("leaf-run").querySelector(".t").textContent = files.length === 1 ? "Phân loại" : "Phân loại " + files.length + " ảnh";
   $("leaf-run").disabled = false;
+}, true);
+
+$("leaf-scan").addEventListener("change", () => {
+  $("leaf-scan-opts").hidden = !$("leaf-scan").checked;
+  $("leaf-scan-hint").hidden = !$("leaf-scan").checked;
 });
 
-$("leaf-run").addEventListener("click", async () => {
-  const btn = $("leaf-run");
-  setBusy(btn, true);
-  try {
-    const fd = new FormData();
-    fd.append("file", leaf.file);
-    const r = await api("/api/leaf", { method: "POST", body: fd });
-    $("leaf-empty").hidden = true;
-    $("leaf-out").hidden = false;
-    const badge = $("leaf-badge");
-    badge.textContent = r.label_vi;
-    badge.className = "badge big " + (r.label === "healthy" ? "good" : "warn");
-    $("leaf-ms").textContent = r.ms + " ms · " + r.imgsz + " px";
-    $("g-h").style.width = "0%";
-    requestAnimationFrame(() => requestAnimationFrame(() => { $("g-h").style.width = (r.p_healthy * 100) + "%"; }));
-    $("p-h").textContent = (r.p_healthy * 100).toFixed(1) + "%";
-    $("p-d").textContent = (r.p_diseased * 100).toFixed(1) + "%";
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    setBusy(btn, false);
-    btn.disabled = !leaf.file;
+function leafFigure(src, caption) {
+  return '<figure class="leaf-fig"><img src="' + src + '" alt="' + esc(caption) + '" loading="lazy"><figcaption>' + esc(caption) + "</figcaption></figure>";
+}
+
+function leafCard(file, r) {
+  const el = document.createElement("div");
+  el.className = "leaf-item";
+  if (!r.ok) {
+    el.innerHTML = '<div class="leaf-row"><b>' + esc(file.name) + '</b><span class="badge">Lỗi</span></div><p class="hint warn">' + esc(r.error) + "</p>";
+    return el;
   }
+  const d = r.data;
+  let figs = leafFigure(URL.createObjectURL(file), "Ảnh gốc " + d.width + "×" + d.height);
+  if (d.cam) figs += leafFigure(d.cam.image, "Grad-CAM cả lá → " + d.cam.target_vi);
+  if (d.scan) figs += leafFigure(d.scan.image, "Quét " + d.scan.windows + " ô " + d.scan.win + " px → " + d.scan.target_vi);
+  const scan = d.scan
+    ? '<p class="hint">Quét: ' + d.scan.flagged + "/" + d.scan.windows + " ô bị gọi Có dấu hiệu · P(Có dấu hiệu) lớn nhất " + pct(d.scan.max_p_diseased) + " · " + (d.scan.ms / 1000).toFixed(1) + " s</p>"
+    : "";
+  el.innerHTML =
+    '<div class="leaf-row"><b>' + esc(file.name) + '</b><span class="badge ' + (d.label === "healthy" ? "good" : "warn") + '">' + esc(d.label_vi) + "</span>" +
+    '<span class="ms">P(Bình thường) ' + pct(d.p_healthy) + " · " + d.ms + " ms</span></div>" +
+    '<div class="mini-bar" title="Xanh = P(Bình thường), vạch trắng = ngưỡng 0.5"><div style="width:' + d.p_healthy * 100 + '%"></div><i></i></div>' +
+    scan + '<div class="leaf-figs">' + figs + "</div>";
+  el.querySelectorAll(".leaf-fig img").forEach((img) => img.addEventListener("click", () => img.closest(".leaf-fig").classList.toggle("zoom")));
+  return el;
+}
+
+function leafCsv() {
+  const head = ["file", "width", "height", "label", "p_healthy", "p_diseased", "threshold", "scan_win", "scan_windows", "scan_flagged", "scan_max_p_diseased", "error"];
+  const cell = (v) => (v === undefined || v === null ? "" : '"' + String(v).replace(/"/g, '""') + '"');
+  const lines = [head.join(",")].concat(leaf.rows.map((r) => {
+    const d = r.data || {}, s = d.scan || {};
+    return [r.name, d.width, d.height, d.label, d.p_healthy, d.p_diseased, d.threshold, s.win, s.windows, s.flagged, s.max_p_diseased, r.error].map(cell).join(",");
+  }));
+  if (leaf.csvUrl) URL.revokeObjectURL(leaf.csvUrl);
+  leaf.csvUrl = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv" }));
+  $("leaf-csv").href = leaf.csvUrl;
+  $("leaf-csv").hidden = false;
+}
+
+$("leaf-run").addEventListener("click", async () => {
+  const btn = $("leaf-run"), files = leaf.files.slice();
+  const scan = $("leaf-scan").checked;
+  setBusy(btn, true);
+  leaf.rows = [];
+  $("leaf-list").innerHTML = "";
+  $("leaf-csv").hidden = true;
+  $("leaf-empty").hidden = true;
+  $("leaf-out").hidden = false;
+  const n = { done: 0, h: 0, d: 0, err: 0 };
+  const show = () => {
+    $("ls-done").textContent = n.done + "/" + files.length;
+    $("ls-h").textContent = n.h;
+    $("ls-d").textContent = n.d;
+    $("ls-err").textContent = n.err;
+  };
+  show();
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("cam", $("leaf-cam").checked);
+    fd.append("scan", scan);
+    if (scan) {
+      fd.append("win", $("leaf-win").value);
+      fd.append("overlap", $("leaf-overlap").value);
+    }
+    let r;
+    try {
+      r = { ok: true, name: file.name, data: await api("/api/leaf", { method: "POST", body: fd }) };
+      n[r.data.label === "healthy" ? "h" : "d"]++;
+    } catch (e) {
+      r = { ok: false, name: file.name, error: e.message };
+      n.err++;
+    }
+    n.done++;
+    leaf.rows.push(r);
+    $("leaf-list").appendChild(leafCard(file, r));
+    show();
+  }
+  leafCsv();
+  setBusy(btn, false);
+  btn.disabled = !leaf.files.length;
 });
 
 loadInfo().then(() => { loadVideos(); poll(); });

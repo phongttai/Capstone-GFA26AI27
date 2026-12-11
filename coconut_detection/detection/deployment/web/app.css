@@ -16,6 +16,7 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { color-scheme: dark; }
 body {
   margin: 0; color: var(--text); min-height: 100vh;
@@ -161,6 +162,23 @@ tbody tr:nth-child(even) { background: rgba(255, 255, 255, .03); }
 .mark { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #fff; box-shadow: 0 0 8px #fff; }
 .gauge-lbl { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); }
 .gauge-lbl b { color: var(--text); font-size: 1.15rem; }
+
+.leaf-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.leaf-head .stats.four { flex: 1; margin: 0 0 8px; }
+#leaf-list { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.leaf-item { background: rgba(0, 0, 0, .22); border: 1px solid var(--card-b); border-radius: 14px; padding: 14px; }
+.leaf-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; word-break: break-all; }
+.leaf-row .ms { color: var(--muted); font-size: .85rem; }
+.mini-bar { position: relative; height: 8px; border-radius: 99px; overflow: hidden; margin: 10px 0 4px; background: linear-gradient(90deg, var(--amber-d), #fcd34d); }
+.mini-bar div { height: 100%; background: linear-gradient(90deg, #059669, var(--green)); }
+.mini-bar i { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #fff; }
+.leaf-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 10px; }
+.leaf-fig { margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--card-b); background: #000; cursor: zoom-in; }
+.leaf-fig img { display: block; width: 100%; max-height: 260px; object-fit: contain; }
+.leaf-fig figcaption { padding: 6px 10px; font-size: .78rem; color: var(--muted); }
+.leaf-fig.zoom { grid-column: 1 / -1; cursor: zoom-out; }
+.leaf-fig.zoom img { max-height: 80vh; }
+#tab-leaf .field.row label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .88rem; }
 
 footer { max-width: 1280px; margin: 0 auto; padding: 8px 20px 30px; display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: .8rem; }
 footer svg { flex: none; width: 18px; height: 18px; color: var(--amber); margin-top: 2px; }

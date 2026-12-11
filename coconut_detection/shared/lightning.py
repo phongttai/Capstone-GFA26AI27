@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytorch_lightning as pl
 import torch
-from pytorch_lightning.callbacks import EarlyStopping, LearningRateMonitor, ModelCheckpoint
+from pytorch_lightning.callbacks import Callback, EarlyStopping, LearningRateMonitor, ModelCheckpoint
+from pytorch_lightning.loggers import CSVLogger
 
 from shared.tracking import lightning_logger
 
@@ -48,6 +50,60 @@ def make_scheduler(opt: torch.optim.Optimizer, s: dict | None, total_steps: int)
     return {"scheduler": sched, "interval": "step"}
 
 
+class EpochWeights(Callback):
+    """Save the network weights (fp16 state_dict) after every training epoch: <dir>/epoch{NN}.pt (epoch 1-based)."""
+
+    def __init__(self, out_dir: Path):
+        self.out_dir = Path(out_dir)
+
+    def on_train_epoch_end(self, trainer, pl_module) -> None:
+        if trainer.sanity_checking:
+            return
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        net = getattr(pl_module, "model", pl_module)
+        sd = {k: v.half() if v.is_floating_point() else v for k, v in net.state_dict().items()}
+        torch.save(sd, self.out_dir / f"epoch{trainer.current_epoch + 1:02d}.pt")
+
+
+class SessionTimer(Callback):
+    """Stop at the end of an epoch when the next epoch would not fit in `hours` of this process (one Kaggle
+    session). Unlike Trainer(max_time) its clock is not stored in the checkpoint, so a resumed run gets a new
+    budget. The run is then left unfinished and continued with --auto_resume."""
+
+    def __init__(self, hours: float):
+        self.limit, self.t0, self.ep_t0, self.longest = hours * 3600, time.monotonic(), None, 0.0
+        self.stopped_early = False
+
+    def on_train_epoch_start(self, trainer, pl_module) -> None:
+        self.ep_t0 = time.monotonic()
+
+    def on_train_epoch_end(self, trainer, pl_module) -> None:
+        now = time.monotonic()
+        self.longest = max(self.longest, now - (self.ep_t0 or now))
+        if trainer.current_epoch + 1 < trainer.max_epochs and now - self.t0 + 1.15 * self.longest > self.limit:
+            trainer.should_stop, self.stopped_early = True, True
+
+
+def epoch_callbacks(t: dict, ckpt_dir: Path) -> list:
+    """last.ckpt written every epoch (independent of the monitored best) + optional per-epoch weights."""
+    cbs = [
+        ModelCheckpoint(
+            dirpath=str(ckpt_dir), filename="last", monitor=None, save_top_k=1, enable_version_counter=False
+        )
+    ]
+    if t.get("save_epoch_weights"):
+        cbs.append(EpochWeights(Path(ckpt_dir) / "epoch_weights"))
+    if t.get("session_hours"):
+        cbs.append(SessionTimer(float(t["session_hours"])))
+    return cbs
+
+
+def loggers(wandb_run, ckpt_dir: Path) -> list:
+    """W&B (when on) + a CSV of the per-epoch logged metrics in <run>/lightning_csv/version_N/metrics.csv."""
+    lg = lightning_logger(wandb_run)
+    return ([lg] if lg else []) + [CSVLogger(str(Path(ckpt_dir).parent), name="lightning_csv")]
+
+
 def make_trainer(
     t: dict,
     ckpt_dir: Path,
@@ -58,11 +114,8 @@ def make_trainer(
     patience: int | None = None,
 ) -> tuple[pl.Trainer, ModelCheckpoint]:
     ckpt = ModelCheckpoint(dirpath=str(ckpt_dir), filename="best", monitor=monitor, mode=mode)
-    last = ModelCheckpoint(
-        dirpath=str(ckpt_dir), filename="last", monitor=None, save_top_k=1, enable_version_counter=False
-    )
-    logger = lightning_logger(wandb_run)
-    callbacks = [ckpt, last] + ([LearningRateMonitor(logging_interval="step")] if logger else [])
+    logger = loggers(wandb_run, ckpt_dir)
+    callbacks = [ckpt, *epoch_callbacks(t, ckpt_dir), LearningRateMonitor(logging_interval="epoch")]
     patience = t.get("patience") if patience is None else patience
     if patience:
         callbacks.append(EarlyStopping(monitor=monitor, mode=mode, patience=patience))
@@ -97,4 +150,5 @@ def fit(
         "monitor": ckpt.monitor,
         "best_score": float(ckpt.best_model_score) if ckpt.best_model_score is not None else None,
         "epochs_run": trainer.current_epoch,
+        "max_epochs": trainer.max_epochs,
     }

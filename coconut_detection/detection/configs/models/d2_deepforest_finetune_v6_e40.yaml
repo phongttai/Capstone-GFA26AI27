@@ -1,0 +1,12 @@
+# Baseline DeepForest on split v6, same recipe as d2_deepforest_finetune_v6 except the checkpoint rule
+# (user 2026-12-08): fixed 40 epochs, no early stopping, last.ckpt (= epoch 40), weights of every epoch kept.
+defaults: [detection/configs/models/d2_deepforest_finetune_v6.yaml]
+experiment: {name: d2_deepforest_finetune_v6_e40}
+train:
+  max_epochs: 40
+  patience: 0
+  checkpoint_select: last
+  save_epoch_weights: true
+  session_hours: 10.5   # stop at an epoch end within one Kaggle session (12 h); resumed by the next kernel
+eval:
+  protocol: detection/configs/evaluation/protocol_v6.yaml

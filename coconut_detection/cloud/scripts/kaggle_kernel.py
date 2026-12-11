@@ -87,11 +87,20 @@ def main() -> None:
         help="pull: regex, download only matching output files; e.g. '^(?!.*(epoch_weights/|\.ckpt$))' "
         "skips per-epoch weights and Lightning checkpoints (they stay in the Kaggle output)",
     )
+    ap.add_argument(
+        "--resume_kernel",
+        default=None,
+        help="push: owner/slug of an earlier kernel whose output holds an unfinished run (stopped by "
+        "train.session_hours); it is attached as input and training continues from its last.ckpt",
+    )
+    ap.add_argument(
+        "--slug_suffix", default="", help="kernel slug suffix, e.g. -s42 or -cont (one kernel per seed / session)"
+    )
     a = ap.parse_args()
     DATASETS["uav"], DATASETS["leaf"] = a.uav_dataset, a.leaf_dataset
     log = get_logger()
     cfg = load_config(a.config, a.set)
-    kernel_id = f"{a.user}/{slug('coconut-' + cfg['experiment']['name'])}"
+    kernel_id = f"{a.user}/{slug('coconut-' + cfg['experiment']['name'])[: 50 - len(a.slug_suffix)]}{a.slug_suffix}"
     if a.action == "status":
         print(kaggle.kernel_status(kernel_id))
         return
@@ -123,11 +132,17 @@ def main() -> None:
         .replace("__OVERRIDES__", json.dumps(a.set), 1)
         .replace("__SEEDS__", repr(a.seeds), 1)
         .replace("__DATASETS__", json.dumps(slugs), 1)
+        .replace("__RESUME_FROM__", repr(a.resume_kernel.split("/")[1] if a.resume_kernel else None), 1)
     )
     (kdir / "run_on_kaggle.py").write_text(script, encoding="utf-8")
     sources = [code_id, f"{a.user}/{DATASETS[need]}"]
     kaggle.write_kernel_metadata(
-        kdir, kernel_id, f"coconut {cfg['experiment']['name']}", "run_on_kaggle.py", sources
+        kdir,
+        kernel_id,
+        f"coconut {kernel_id.split('/')[1].removeprefix('coconut-')}",
+        "run_on_kaggle.py",
+        sources,
+        kernel_sources=[a.resume_kernel] if a.resume_kernel else None,
     )
     print(kaggle.push_kernel(kdir, a.accelerator, log))
     log.info(

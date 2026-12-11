@@ -76,6 +76,39 @@ def warp_boxes(boxes: np.ndarray, m: np.ndarray) -> np.ndarray:
     return np.c_[w.min(1), w.max(1)]
 
 
+def prepare_input(video: Path, cfg: dict) -> tuple[Path, float]:
+    """Return (video to read, its width / source width). Videos larger than cfg['input_max_side'] are re-encoded
+    once (H.264 via Windows Media Foundation, mp4v if unavailable) to a cached copy so every later step decodes
+    and processes ~4x fewer pixels; the source file is never changed."""
+    max_side = cfg.get("input_max_side")
+    cap = cv2.VideoCapture(str(video))
+    w, h, fps = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)), cap.get(cv2.CAP_PROP_FPS)
+    if not max_side or max(w, h) <= max_side:
+        cap.release()
+        return Path(video), 1.0
+    f = max_side / max(w, h)
+    size = (round(w * f / 2) * 2, round(h * f / 2) * 2)
+    st = Path(video).stat()
+    out = resolve_path(cfg.get("input_cache_dir", "outputs/deploy/video_input_cache")) / (
+        f"{Path(video).stem}_{size[0]}x{size[1]}_{st.st_size}_{int(st.st_mtime)}.mp4"
+    )
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".part.mp4")
+        wr = cv2.VideoWriter(str(tmp), cv2.CAP_MSMF, cv2.VideoWriter_fourcc(*"H264"), fps, size)
+        if not wr.isOpened():
+            wr = cv2.VideoWriter(str(tmp), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+        while True:
+            ok, bgr = cap.read()
+            if not ok:
+                break
+            wr.write(cv2.resize(bgr, size, interpolation=cv2.INTER_AREA))
+        wr.release()
+        tmp.replace(out)
+    cap.release()
+    return out, size[0] / w
+
+
 class _Dets:
 
     def __init__(self, xyxy: np.ndarray, conf: np.ndarray):
@@ -169,6 +202,7 @@ class VideoPipeline:
         from detection.models.yolo26 import best_weights
 
         self.cfg, self.mode, m = cfg, mode, cfg["modes"][mode]
+        self.src_scale = 1.0  # width of the video read / width of the source video (prepare_input)
         d, dev, backend = cfg["detector"], cfg.get("device"), cfg.get("backend", "pytorch")
         run = resolve_path(d["run"])
         th = cfg.get("openvino_threads") or {}
@@ -210,12 +244,20 @@ class VideoPipeline:
                 self.clf.model, self.clf.weights, th["classifier"], self.clf.imgsz
             )
         self.backend = {"detector": backend, "classifier": cb if self.clf else None}
+        # warm-up (2026-12-08): the first detection in a process took ~4 s (numba compiling ensemble_boxes nms on
+        # the first non-empty fusion), which left the first video with almost no keyframes (tree count stuck at 0);
+        # pay it here while the page shows "loading"
+        from detection.inference.fusion import fuse
+
+        self.detect(np.random.default_rng(0).integers(0, 256, (1080, 1920, 3), dtype=np.uint8))
+        fuse([[[0, 0, 10, 10], [1, 1, 11, 11]]], [[0.9, 0.8]], 100, 100, "nms", 0.3)
 
     def detect(self, rgb: np.ndarray) -> dict:
         m = self.cfg["modes"][self.mode]
         dw = m.get("detect_width")
         s = dw / rgb.shape[1] if dw and dw < rgb.shape[1] else 1.0
-        if s == 1.0:
+        s_win = s * self.src_scale  # tile window relative to the source video (Full HD copy = same tiles as 4K)
+        if s == 1.0 and s_win == 1.0:
             return self.svc.count(rgb)
         spec = self.svc.profile_spec
         if (
@@ -223,34 +265,39 @@ class VideoPipeline:
         ):
             self.svc.profile_spec = {
                 **spec,
-                "cut": round(spec.get("cut", spec["size"]) * s),
+                "cut": round(spec.get("cut", spec["size"]) * s_win),
             }
         try:
-            r = self.svc.count(cv2.resize(rgb, None, fx=s, fy=s, interpolation=cv2.INTER_AREA))
+            r = self.svc.count(
+                rgb if s == 1.0 else cv2.resize(rgb, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+            )
         finally:
             self.svc.profile_spec = spec
         r["boxes"] = (np.asarray(r["boxes"], np.float64).reshape(-1, 4) / s).tolist()
         return r
 
     def _tracker(self):
+        """tracker.type: botsort (default; camera motion from the pipeline GMC is given to the tracker) or
+        bytetrack (same association without camera-motion compensation; used to compare trackers)."""
         from ultralytics.trackers.bot_sort import BOTSORT
+        from ultralytics.trackers.byte_tracker import BYTETracker
         from ultralytics.utils import IterableSimpleNamespace
 
+        kind = self.cfg["tracker"].get("type", "botsort")
         t = {
             k: v
             for k, v in self.cfg["tracker"].items()
-            if k not in ("min_track_frames", "gmc_downscale")
+            if k not in ("type", "min_track_frames", "gmc_downscale", "edge_single")
         }
         thr = self.svc.score_thr
-        tr = BOTSORT(
-            IterableSimpleNamespace(
-                tracker_type="botsort",
-                track_high_thresh=thr,
-                new_track_thresh=thr,
-                model="auto",
-                **t,
-            )
+        args = IterableSimpleNamespace(
+            tracker_type=kind, track_high_thresh=thr, new_track_thresh=thr, model="auto", **t
         )
+        if kind == "bytetrack":
+            return BYTETracker(args)
+        if kind != "botsort":
+            raise ValueError(f"tracker.type must be botsort or bytetrack, got {kind}")
+        tr = BOTSORT(args)
         tr.gmc = _GivenMotion()
         return tr
 
@@ -268,6 +315,12 @@ class VideoPipeline:
     ) -> dict:
         from ultralytics.trackers.utils.gmc import GMC
 
+        source = Path(video)
+        t_prep = time.perf_counter()
+        video, self.src_scale = prepare_input(source, self.cfg)
+        prep_s = time.perf_counter() - t_prep
+        if self.clf:  # minimum crop side is in source pixels
+            self.clf.min_side = self.cfg["classifier"]["min_side"] * self.src_scale
         th_cfg = self.cfg.get("realtime_threads") or {}
         if realtime:
             cv2.setNumThreads(th_cfg.get("opencv", 2))
@@ -288,7 +341,7 @@ class VideoPipeline:
         )
         tracker, gmc = (
             self._tracker(),
-            GMC(method=tc["gmc_method"], downscale=tc.get("gmc_downscale", 4)),
+            GMC(method=tc["gmc_method"], downscale=max(1, round(tc.get("gmc_downscale", 4) * self.src_scale))),
         )
         stop, pause, paused_s = stop or (lambda: False), pause or (lambda: False), [0.0]
         lock = threading.Lock()
@@ -299,6 +352,7 @@ class VideoPipeline:
             defaultdict(int),
         )
         rows, cls_rows, timing = [], [], defaultdict(list)
+        self.edge_ok, edge_cfg = set(), tc.get("edge_single")
 
         frames_q: queue.Queue = queue.Queue(maxsize=1 if realtime else 8)
         draw_q: queue.Queue = queue.Queue(maxsize=8)
@@ -330,11 +384,13 @@ class VideoPipeline:
                 if realtime:
                     late = int((time.perf_counter() - t0) * fps_in) - k
                     if late > 0:
-                        if not cap.grab():
+                        # drop the frames already late, then still read the next one, so a video whose decoding
+                        # is slower than its frame rate keeps moving instead of only grabbing
+                        if not all(cap.grab() for _ in range(late)):
                             break
-                        k += 1
-                        continue
-                    time.sleep(max(0.0, k / fps_in - (time.perf_counter() - t0)))
+                        k += late
+                    else:
+                        time.sleep(max(0.0, k / fps_in - (time.perf_counter() - t0)))
                 k += 1
                 if (k - 1) % every_n:
                     if not cap.grab():
@@ -372,14 +428,14 @@ class VideoPipeline:
         def writer():
             last_k = None
             while (item := draw_q.get()) is not _END:
-                k, bgr, boxes, ids, stats = item
+                k, bgr, boxes, ids, stats, confs = item
                 f = (self.cfg.get("save_max_side") or 10**9) / max(bgr.shape[:2])
                 if f < 1:
                     bgr, boxes = (
                         cv2.resize(bgr, None, fx=f, fy=f, interpolation=cv2.INTER_AREA),
                         np.asarray(boxes) * f,
                     )
-                frame = self._draw(bgr, boxes, ids, stats, lock)
+                frame = self._draw(bgr, boxes, ids, stats, lock, confs)
                 if save_video:
                     if "w" not in writer_box:
                         writer_box["w"] = cv2.VideoWriter(
@@ -413,14 +469,27 @@ class VideoPipeline:
         def track(got):
             nonlocal kf_boxes, ids, scores, acc, k_kf, pending, n_kf
             k_det, rgb, r = got
-            tracker.gmc.H = pending["M"][
-                :2
-            ].copy()
+            if hasattr(tracker, "gmc"):  # BoT-SORT only; ByteTrack has no camera-motion step
+                tracker.gmc.H = pending["M"][:2].copy()
             tr = tracker.update(
                 _Dets(np.asarray(r["boxes"]), np.asarray(r["scores"])), rgb
             ).reshape(-1, 8)
             kf_boxes, ids, scores = tr[:, :4].astype(np.float64), tr[:, 4].astype(int), tr[:, 5]
             acc, k_kf, pending, n_kf = pending["acc"], k_det, None, n_kf + 1
+            if edge_cfg and len(ids):
+                # rule for trees leaving the frame before the next keyframe: a track seen on one keyframe
+                # only is still counted if its box touches the frame edge, is not small and has a high score
+                h, w = rgb.shape[:2]
+                side = np.sqrt(np.prod(np.clip(kf_boxes[:, 2:] - kf_boxes[:, :2], 0, None), 1))
+                m = edge_cfg["edge_px"]
+                at_edge = (kf_boxes[:, 0] <= m) | (kf_boxes[:, 1] <= m) | (kf_boxes[:, 2] >= w - m) | (
+                    kf_boxes[:, 3] >= h - m
+                )
+                if not edge_cfg.get("require_edge", True):
+                    at_edge[:] = True  # user 2026-12-08: every shown box counts, edge or not
+                big = side >= edge_cfg["min_size_ratio"] * np.median(side)
+                with lock:
+                    self.edge_ok.update(ids[at_edge & big & (scores >= edge_cfg["min_score"])].tolist())
             todo = []
             for i, tid in enumerate(ids):
                 self.seen[tid] += 1
@@ -430,6 +499,27 @@ class VideoPipeline:
             if todo:
                 cls_q.put((k_det, rgb, kf_boxes[todo], ids[todo]))
 
+        def frame_item(k, bgr, got):
+            boxes = warp_boxes(kf_boxes, acc[:2])
+            for (x1, y1, x2, y2), tid, sc in zip(boxes, ids, scores):
+                rows.append(
+                    [k, tid, *np.round([x1, y1, x2, y2], 1), round(float(sc), 4), int(bool(got))]
+                )
+            stats = {
+                "frame": k,
+                "frames_total": n_total,
+                "in_frame": len(ids),
+                "keyframes": n_kf,
+                "trees": sum(self._counted(t, min_frames) for t in list(self.seen)),
+                "fps": n_proc / max(1e-6, time.perf_counter() - t_start - paused_s[0]),
+                "keyframe": bool(got),
+                "skipped": k - n_proc * every_n,
+            }
+            if self.clf:
+                stats["labels"] = self._label_counts(min_frames, lock)
+            return k, bgr, boxes, ids, stats, scores.copy()
+
+        held = None
         while (item := frames_q.get()) is not _END:
             k, bgr = item
             t0 = time.perf_counter()
@@ -474,28 +564,24 @@ class VideoPipeline:
                     pass
             if got:
                 track(got)
-            boxes = warp_boxes(kf_boxes, acc[:2])
-            for (x1, y1, x2, y2), tid, sc in zip(boxes, ids, scores):
-                rows.append(
-                    [k, tid, *np.round([x1, y1, x2, y2], 1), round(float(sc), 4), int(bool(got))]
-                )
             n_proc += 1
-            stats = {
-                "frame": k,
-                "frames_total": n_total,
-                "in_frame": len(ids),
-                "keyframes": n_kf,
-                "trees": sum(v >= min_frames for v in self.seen.values()),
-                "fps": n_proc / max(1e-6, time.perf_counter() - t_start - paused_s[0]),
-                "keyframe": bool(got),
-                "skipped": k - n_proc * every_n,
-            }
-            if self.clf:
-                stats["labels"] = self._label_counts(min_frames, lock)
-            draw_q.put((k, bgr, boxes, ids, stats))
+            if held:
+                draw_q.put(held)
+            held = frame_item(k, bgr, got)
 
         if pending:
             track(det_out.get())
+        if held and k_kf != held[0] and not stop() and held[1][::16, ::16].std() > 2:
+            # last frame: one more detection so trees first seen at the previous keyframe are confirmed
+            k, bgr = held[0], held[1]
+            pending = {"M": acc.copy(), "acc": np.eye(3)}
+            det_in.put((k, cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)))
+            track(det_out.get())
+            while rows and rows[-1][0] == k:
+                rows.pop()
+            held = frame_item(k, bgr, True)
+        if held:
+            draw_q.put(held)
         det_in.put(_END)
         if self.clf:
             cls_q.put(_END)
@@ -521,6 +607,8 @@ class VideoPipeline:
             lock,
         )
         s["realtime"] = realtime
+        s["input"] = {"source": str(source), "read": str(video), "scale": round(self.src_scale, 4),
+                      "prepare_s": round(prep_s, 1)}
         s["frames_skipped_realtime"] = (k - n_proc) if realtime and n_proc else 0
         (out_dir / "summary.json").write_text(
             json.dumps(s, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -530,24 +618,32 @@ class VideoPipeline:
     def _label_of(self, tid) -> str:
         return self.clf.label(self.p_sum[tid] / self.p_n[tid]) if self.clf and self.p_n[tid] else ""
 
+    def _counted(self, tid, min_frames) -> bool:
+        """A track counts as a tree if seen on >= min_frames keyframes, or on one keyframe at the frame edge
+        (tracker.edge_single)."""
+        v = self.seen[tid]
+        return v >= min_frames or (v >= 1 and tid in getattr(self, "edge_ok", ()))
+
     def _label_counts(self, min_frames, lock) -> dict:
         c = defaultdict(int)
         with lock:
-            for tid, v in self.seen.items():
-                if v >= min_frames:
+            for tid in list(self.seen):
+                if self._counted(tid, min_frames):
                     c[self._label_of(tid) or "Chưa phân loại"] += 1
         return dict(c)
 
-    def _draw(self, bgr, boxes, ids, stats, lock) -> np.ndarray:
+    def _draw(self, bgr, boxes, ids, stats, lock, confs=None) -> np.ndarray:
+        """confs: detector score of each track at its last keyframe (shown after the track id)."""
         lw = max(2, round(max(bgr.shape[:2]) / 600))
-        for (x1, y1, x2, y2), tid in zip(np.asarray(boxes).astype(int), ids):
+        confs = [None] * len(ids) if confs is None else confs
+        for (x1, y1, x2, y2), tid, conf in zip(np.asarray(boxes).astype(int), ids, confs):
             with lock:
                 lab = self._label_of(tid)
             col = self.clf.colors.get(lab, COLORS["none"]) if self.clf else COLORS["track"]
             cv2.rectangle(bgr, (x1, y1), (x2, y2), col, lw)
             cv2.putText(
                 bgr,
-                _ascii(f"{tid} {lab}".strip()),
+                _ascii(f"{tid}{'' if conf is None else f' {conf:.2f}'} {lab}".strip()),
                 (x1, max(0, y1 - 4)),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 lw / 3,
@@ -602,13 +698,15 @@ class VideoPipeline:
                 self.p_n[tid],
                 round(self.p_sum[tid] / self.p_n[tid], 4) if self.p_n[tid] else "",
                 self._label_of(tid),
+                int(tid in self.edge_ok),
+                int(self._counted(tid, min_frames)),
             ]
             for tid, v in sorted(self.seen.items())
         ]
         pos = self.clf.classes[self.clf.pos] if self.clf else "pos"
         write(
             "trees.csv",
-            ["track_id", "keyframes_seen", "crops_classified", f"p_{pos}_mean", "label"],
+            ["track_id", "keyframes_seen", "crops_classified", f"p_{pos}_mean", "label", "edge_single", "counted"],
             per_track,
         )
         if self.clf:
@@ -640,9 +738,13 @@ class VideoPipeline:
             },
             "keyframes": self.cfg["keyframes"],
             "tracker": {"type": "botsort", **self.cfg["tracker"]},
-            "trees_tracked": sum(v >= min_frames for v in self.seen.values()),
+            "trees_tracked": sum(self._counted(t, min_frames) for t in self.seen),
+            "trees_counted_by_edge_rule": sum(
+                self.seen[t] < min_frames and self._counted(t, min_frames) for t in self.seen
+            ),
             "tracks_all": len(self.seen),
-            "note": "tree count = BoT-SORT tracks seen on >= min_track_frames keyframes; not validated (no tracking GT)",
+            "note": "tree count = BoT-SORT tracks seen on >= min_track_frames keyframes, plus tracks seen once "
+            "at the frame edge (tracker.edge_single); not validated (no tracking GT)",
         }
         if self.clf:
             s["classifier"] = {

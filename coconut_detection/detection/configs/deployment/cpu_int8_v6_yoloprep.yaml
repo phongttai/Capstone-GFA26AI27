@@ -1,0 +1,18 @@
+# CPU INT8 for the MAIN baselines (YOLO preprocessing, 40 epoch, last; chosen 2026-12-11), seed 42.
+# Same recipe as cpu_int8_v6.yaml (old baselines). YOLO reuses its existing INT8 model (bench only).
+#   python detection/scripts/quantize_cpu.py --config detection/configs/deployment/cpu_int8_v6_yoloprep.yaml --only frcnn df
+#   python detection/scripts/quantize_cpu.py --config detection/configs/deployment/cpu_int8_v6_yoloprep.yaml --bench
+image_root: D:/KLTN/UAV/dataset_v6
+gt: data/uav_v6/_eval
+out: outputs/cpu_int8_v6_yoloprep
+int8: {calib_images: 300, seed: 0}
+box_head_calib: 64
+threads: 8
+models:
+  yolo:  outputs/kaggle/p_yolo26n_v6_A/outputs/runs/20261127-105646_p_yolo26n_v6_A_s42
+  frcnn: outputs/aws/coconut-d1-frcnn-r50fpn-v6-yoloprep-e40-20261209-114819/runs/20261209-045726_d1_frcnn_r50fpn_v6_yoloprep_e40_s42
+  df:    outputs/kaggle/d2_deepforest_finetune_v6_yoloprep_e40/outputs/runs/20261208-154307_d2_deepforest_finetune_v6_yoloprep_e40_s42
+bench:
+  groups: [thai_lan, Images_4, Images_EEE, Images_AAA]   # val frames, AAA from test; speed only
+  frames_per_group: 6
+  threads: [4, 8]

@@ -37,3 +37,12 @@ class RunContext:
     @property
     def ckpt_dir(self) -> Path:
         return self.run_dir / "checkpoints"
+
+    @property
+    def trained_checkpoint(self) -> str:
+        """Checkpoint used for prediction: train.checkpoint if given, else last.ckpt when
+        train.checkpoint_select is 'last' (fixed number of epochs), else best.ckpt (monitored metric)."""
+        if self.given_checkpoint:
+            return self.given_checkpoint
+        name = "last.ckpt" if (self.cfg.get("train") or {}).get("checkpoint_select") == "last" else "best.ckpt"
+        return str(self.ckpt_dir / name)
